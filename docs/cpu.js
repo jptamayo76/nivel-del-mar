@@ -10,7 +10,7 @@ function MotorCPU(lienzo, { YM, cod, met, listo }) {
         const blob = new Blob([buf]); let bm; try { bm = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) } catch { bm = await createImageBitmap(blob) }
         const w = bm.width, h = bm.height, c = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true }); c.drawImage(bm, 0, 0);
         const d = c.getImageData(0, 0, w, h).data, n = w * h;
-        if (!geo) { const s = new Uint8Array(n); for (let i = 0; i < n; i++) s[i] = d[i * 4]; postMessage({ id, w, h, s }, [s.buffer]); return }
+        if (!geo) { const s = new Uint8Array(n), g = new Uint8Array(n); for (let i = 0; i < n; i++) { s[i] = d[i * 4]; g[i] = d[i * 4 + 1] } postMessage({ id, w, h, s, g }, [s.buffer, g.buffer]); return }
         const z = new Int16Array(n), f = new Int16Array(n), s = new Uint8Array(n);
         for (let i = 0, j = 0; i < n; i++, j += 4) { const g = d[j + 1]; z[i] = d[j] + (g & 15) * 256 - 2048; f[i] = z[i] + (g >> 4 & 7) * 256 + d[j + 2] }
         const ex = (geo.texel < 1850 ? .42 : Math.pow(geo.texel / 1850, .55)) / geo.texel / 2;
@@ -36,15 +36,16 @@ function MotorCPU(lienzo, { YM, cod, met, listo }) {
   let hielo = null, n = 0, gw = 0, gh = 0, fg, zg, sg, hg, img, pix, clave = '', ult = 0, reloj = 0, tintas = '', T;
   const reserva = (w, h) => { if (gw === w && gh === h) return; gw = w; gh = h; n = w * h; fg = new Float32Array(n); zg = new Int16Array(n); sg = new Uint8Array(n); hg = new Uint8Array(n); img = new ImageData(w, h); pix = new Uint32Array(img.data.buffer) };
 
-  function muestrea(lista, cx, cy, esc, fino) {
-    const w = gw, h = gh, col = new Int32Array(w), co2 = new Int32Array(w), cf = new Float32Array(w), fila = new Float64Array(h);
+  function muestrea(lista, cx, cy, esc, fino, sinG, sinA) {
+    const w = gw, h = gh, col = new Int32Array(w), co2 = new Int32Array(w), cf = new Float32Array(w), fila = new Float64Array(h), filaM = new Float64Array(h);
     for (let j = 0; j < h; j++) fila[j] = 90 - 1.25 * Math.atan(Math.sinh(.8 * (YM - (cy + (j + .5 - h / 2) / esc) * 2 * Math.PI))) / R;
+    for (let j = 0; j < h; j++) filaM[j] = (1 - Math.asinh(Math.tan(Math.max(-85, Math.min(85, 90 - fila[j])) * R)) / Math.PI) / 2;
     for (const { t, xr, c, f } of lista) {
       const m = t.l ? 1 : 0, iw = t.w - 2 * m, ih = t.h - 2 * m, i0 = Math.max(0, Math.ceil((xr / c - cx) * esc + w / 2 - .5)), i1 = Math.min(w, Math.ceil(((xr + 1) / c - cx) * esc + w / 2 - .5));
       for (let i = i0; i < i1; i++) { const u = ((cx + (i + .5 - w / 2) / esc) * c - xr) * iw + m - (fino ? .5 : 0), b = Math.floor(u); cf[i] = u - b; col[i] = m ? Math.min(t.w - 1, Math.max(0, b)) : (b + t.w) % t.w; co2[i] = m ? Math.min(t.w - 1, Math.max(0, b + 1)) : (b + 1 + t.w) % t.w }
       const { z, f: F, s } = t;
       for (let j = 0; j < h; j++) {
-        const v = fila[j] / 180 * f - t.y; if (v < 0 || v >= 1) continue;
+        const v = (t.l > 18 ? filaM[j] : fila[j] / 180) * f - t.y; if (v < 0 || v >= 1) continue;
         const q = v * ih + m - (fino ? .5 : 0), b = Math.floor(q), fy = q - b, A = Math.min(t.h - 1, Math.max(0, b)) * t.w, B = Math.min(t.h - 1, Math.max(0, b + 1)) * t.w;
         let o = j * w + i0;
         if (!fino) for (let i = i0; i < i1; i++, o++) { const k = A + col[i]; if (z[k] === -2048) continue; fg[o] = G[F[k] + 2048]; zg[o] = z[k]; sg[o] = s[k] }
@@ -57,8 +58,8 @@ function MotorCPU(lienzo, { YM, cod, met, listo }) {
         }
       }
     }
-    if (!hielo) { hg.fill(0); return }
-    const { w: W, h: H, s: S } = hielo;
+    if (!hielo || sinA) { hg.fill(0); return }
+    const { w: W, h: H } = hielo, S = sinG ? hielo.s : hielo.t ??= hielo.s.map((v, i) => Math.min(255, v + hielo.g[i]));
     for (let j = 0, o = 0; j < h; j++) {
       const q = Math.max(0, Math.min(H - 1.001, fila[j] / 180 * H - .5)), b = Math.floor(q), fy = q - b, A = b * W, B = A + W;
       for (let i = 0; i < w; i++, o++) { let u = cx + (i + .5 - w / 2) / esc; u = (u - Math.floor(u)) * W - .5; if (u < 0) u += W; const a = Math.floor(u), fx = u - a, c = (a + 1) % W; hg[o] = (S[A + a] * (1 - fx) + S[A + c] * fx) * (1 - fy) + (S[B + a] * (1 - fx) + S[B + c] * fx) * fy }
@@ -91,10 +92,10 @@ function MotorCPU(lienzo, { YM, cod, met, listo }) {
 
   return {
     decodifica, pon: h => { hielo = h; clave = '' }, mueve: () => { ult = performance.now() },
-    pinta(lista, { cx, cy, esc, L, marca, w, h }) {
+    pinta(lista, { cx, cy, esc, L, marca, w, h, sinG, sinA }) {
       const vivo = performance.now() - ult < 130, e = vivo ? 2 : 1; clearTimeout(reloj); if (vivo) reloj = setTimeout(listo, 150);
-      const k = [cx, cy, esc, w, h, e, lista.map(t => t.t.id + t.xr)].join(); reserva(Math.ceil(w / e), Math.ceil(h / e));
-      if (k !== clave) { muestrea(lista, cx, cy, esc / e, !vivo); clave = k }
+      const k = [cx, cy, esc, w, h, e, sinG, sinA, lista.map(t => t.t.id + t.xr)].join(); reserva(Math.ceil(w / e), Math.ceil(h / e));
+      if (k !== clave) { muestrea(lista, cx, cy, esc / e, !vivo, sinG, sinA); clave = k }
       colorea(L, marca);
       if (e === 1) ctx.putImageData(img, 0, 0); else { if (aux.width !== gw || aux.height !== gh) { aux.width = gw; aux.height = gh } cAux.putImageData(img, 0, 0); ctx.drawImage(aux, 0, 0, gw * e, gh * e) }
     }

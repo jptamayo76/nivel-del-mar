@@ -22,13 +22,16 @@ const ESC = [
 const PUENTES = [['Beringia', -170, 65, 5], ['Doggerland', 3, 54.5, 9], ['Sondalandia', 108, 2, 5], ['Sahul', 137, -10, 5], ['Plataforma patagónica', -64, -47, 5], ['Canal de la Mancha', -1.5, 50, 12], ['Estrecho de Bering', -169, 66, 12], ['Golfo Pérsico', 52, 27, 9]];
 
 /* ---------- estado ---------- */
-const ZMAX = 86400 * 5;
+/* Deshielo: desde qué nivel se muestra cada casquete sin hielo. */
+const SIN_G = 7, SIN_A = 66;
+let finoOk = !window.claude, finoBien = 0, finoMal = 0;
+const zmax = () => finoOk ? 256 * 2 ** 12 * 3 : 86400 * 5;
 let L = 66, meta = null, cx = px(-20), cy = .37, esc = 0, resalta = true, pt = null, cifras = null, capas = null, ciudades = [], W = 1, H = 1, D = 1, pend = false;
 const estado = () => ({ L: meta ?? L, cx, cy, k: esc / escMin(), resalta });
 const escMin = () => Math.max(W, H / ALTO);
 const guarda = () => { try { localStorage.setItem('nivel-mar', JSON.stringify(estado())) } catch { } };
 const pide = () => { if (!pend) { pend = true; requestAnimationFrame(dibuja) } };
-const acota = () => { const m = escMin(); esc = tope(esc, m, ZMAX); const h = H / esc / 2; cy = tope(cy, h, ALTO - h); if (h * 2 >= ALTO) cy = ALTO / 2; cx = (cx % 1 + 1) % 1; cpu?.mueve() };
+const acota = () => { const m = escMin(); esc = tope(esc, m, zmax()); const h = H / esc / 2; cy = tope(cy, h, ALTO - h); if (h * 2 >= ALTO) cy = ALTO / 2; cx = (cx % 1 + 1) % 1; cpu?.mueve() };
 
 /* ---------- WebGL ---------- */
 const cv = $('gl'); let gl, cpu = null, prog, u = {}, texHielo = null;
@@ -38,8 +41,9 @@ void main(){ vec2 a=vec2(gl_VertexID&1,gl_VertexID>>1); p=a; gl_Position=vec4(mi
 const FS = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 in vec2 p; out vec4 o;
-uniform sampler2D t, hielo; uniform vec4 geo; uniform vec2 my; uniform vec3 tam; uniform float L, Lm, marca, texel; 
-// geo: lon0, lon ancho, lat norte, lat alto · my: miller arriba y abajo · tam: ancho, alto, margen
+uniform sampler2D t, hielo; uniform vec4 geo; uniform vec2 my; uniform vec3 tam; uniform float L, Lm, marca, texel, cur; uniform vec2 sinh2;
+// geo: lon0, lon ancho, lat norte, lat alto · my: miller arriba y abajo · tam: ancho, alto, margen · cur: curvatura de los mosaicos Mercator (9 = no es Mercator), que traen la sombra en alfa
+float som(ivec2 i){ return floor(texelFetch(t,i,0).a*255.+.5)/128.; }
 const float PI=3.14159265;
 float met(float c){ float a=abs(c); return a<=400.?c:sign(c)*400.*exp((a-400.)/400.); }
 vec3 dec(ivec2 i){ int w=int(tam.x),h=int(tam.y); if(tam.z<.5) i.x=(i.x+w)%w; i=clamp(i,ivec2(0),ivec2(w-1,h-1));
@@ -48,17 +52,18 @@ vec3 dec(ivec2 i){ int w=int(tam.x),h=int(tam.y); if(tam.z<.5) i.x=(i.x+w)%w; i=
 vec3 rampa(float v, vec3 a, vec3 b, vec3 c, vec3 d, vec3 e, vec4 s){
   vec3 k=mix(a,b,smoothstep(0.,s.x,v)); k=mix(k,c,smoothstep(s.x,s.y,v)); k=mix(k,d,smoothstep(s.y,s.z,v)); return mix(k,e,smoothstep(s.z,s.w,v)); }
 void main(){
-  float M=mix(my.x,my.y,p.y), lat=1.25*atan(sinh(.8*M)), v=(geo.z-lat)/geo.w;
+  float M=mix(my.x,my.y,p.y), lat=1.25*atan(sinh(.8*M)), v=cur<8.?p.y+cur*p.y*(1.-p.y):(geo.z-lat)/geo.w;
   vec2 c=vec2(p.x,v)*(tam.xy-2.*tam.z)+tam.z-.5, b=floor(c), f=c-b; ivec2 i=ivec2(b);
-  float zm[16]; float zc=dec(i).x; float cz=0., agua=0., hoy=0., lago=0.;
-  for(int y=0;y<4;y++)for(int x=0;x<4;x++){ vec3 k=dec(i+ivec2(x-1,y-1)); bool no=k.x<-2047.5; zm[y*4+x]=met(no?zc:k.x);
+  float zm[16]; float zc=dec(i).x; float cz=0., agua=0., hoy=0., lago=0., fa=1e5, fb=-1e5;
+  for(int y=0;y<4;y++)for(int x=0;x<4;x++){ vec3 k=dec(i+ivec2(x-1,y-1)); bool no=k.x<-2047.5; zm[y*4+x]=met(no?zc:k.x); if(!no){ fa=min(fa,k.y+.5); fb=max(fb,k.y+.5); }
     if(x>0&&x<3&&y>0&&y<3){ if(no) discard; float w=(x==1?1.-f.x:f.x)*(y==1?1.-f.y:f.y);
       cz+=w*k.x; agua+=w*clamp((k.y+.5-L)/4.,-1.,1.); hoy+=w*clamp((k.y+.5)/4.,-1.,1.); lago+=w*k.z; } }
   vec2 g=vec2(0.);
   for(int y=0;y<2;y++)for(int x=0;x<2;x++){ int n=(y+1)*4+x+1; float w=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y); g+=w*.5*vec2(zm[n+1]-zm[n-1],zm[n+4]-zm[n-4]); }
   g.x/=max(.15,cos(lat)); float h=met(cz), moj=1.-step(0.,agua), pro=max(0.,Lm-h), dl=lat/PI*180.;
   vec2 gs=g/texel*(moj>.5?3.:9.)*(texel<1850.?.42:pow(texel/1850.,.55)); vec3 nr=normalize(vec3(-gs.x,-gs.y,1.)); float luz=dot(nr,normalize(vec3(-.55,-.6,.75)))/.69;
-  vec2 hu=vec2((geo.x+p.x*geo.y)/(2.*PI)+.5,.5-lat/PI); float ice=texture(hielo,hu).r;
+  if(cur<8.) luz=mix(mix(som(i),som(i+ivec2(1,0)),f.x),mix(som(i+ivec2(0,1)),som(i+ivec2(1,1)),f.x),f.y);
+  vec2 hu=vec2((geo.x+p.x*geo.y)/(2.*PI)+.5,.5-lat/PI); vec2 hi=texture(hielo,hu).rg; float ice=sinh2.y>.5?0.:hi.r+(sinh2.x>.5?0.:hi.g);
   vec3 mar=rampa(pro,vec3(.60,.83,.87),vec3(.34,.67,.80),vec3(.15,.45,.67),vec3(.07,.29,.50),vec3(.03,.14,.29),vec4(60.,900.,4200.,7500.));
   vec3 tie=rampa(h,vec3(.66,.75,.55),vec3(.83,.81,.62),vec3(.80,.68,.46),vec3(.62,.47,.35),vec3(.95,.94,.93),vec4(350.,1200.,2800.,5600.));
   tie=mix(tie,vec3(.955,.975,.985),smoothstep(.3,.6,ice));
@@ -67,8 +72,8 @@ void main(){
     if(hoy>0.&&marca>.5&&lago<.5) k=mix(vec3(.96,.36,.25),vec3(.60,.10,.16),smoothstep(0.,130.,pro))*mix(1.,clamp(luz,.7,1.3),.5); }
   else if(lago>.5) k=vec3(.42,.70,.82);
   else { if(hoy<0.&&marca>.5) tie=mix(vec3(.97,.87,.60),vec3(.80,.60,.30),smoothstep(0.,1.,log(1.+max(0.,-h))/9.)); k=tie*clamp(luz,.45,1.28); }
-  float a=1.-smoothstep(.3,1.3,abs(hoy)/max(fwidth(hoy),1e-4)); if(abs(L)>.5) k=mix(k,vec3(1.),a*.75*step(abs(hoy),.95));
-  a=1.-smoothstep(.2,1.2,abs(agua)/max(fwidth(agua),1e-4)); k=mix(k,vec3(.05,.17,.26),a*.6*step(abs(agua),.95));
+  float a=1.-smoothstep(.3,1.3,abs(hoy)/max(fwidth(hoy),1e-4)); if(abs(L)>.5) k=mix(k,vec3(1.),a*.75*step(abs(hoy),.95)*step(fa*fb,0.));
+  a=1.-smoothstep(.2,1.2,abs(agua)/max(fwidth(agua),1e-4)); k=mix(k,vec3(.05,.17,.26),a*.6*step(abs(agua),.95)*step((fa-L)*(fb-L),0.));
   o=vec4(k,1.); }`;
 function inicia() {
   /* Sin GPU real se dibuja con el procesador (cpu.js); ?gl fuerza WebGL para pruebas. */
@@ -76,27 +81,46 @@ function inicia() {
   if (!gl) { cpu = MotorCPU(cv, { YM, cod, met, listo: pide }); return }
   const sh = (t, s) => { const k = gl.createShader(t); gl.shaderSource(k, s); gl.compileShader(k); if (!gl.getShaderParameter(k, gl.COMPILE_STATUS) && !gl.isContextLost()) throw Error(gl.getShaderInfoLog(k)); return k };
   prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
-  for (const n of ['q', 'z', 't', 'hielo', 'geo', 'my', 'tam', 'L', 'Lm', 'marca', 'texel']) u[n] = gl.getUniformLocation(prog, n);
+  for (const n of ['q', 'z', 't', 'hielo', 'geo', 'my', 'tam', 'L', 'Lm', 'marca', 'texel', 'cur', 'sinh2']) u[n] = gl.getUniformLocation(prog, n);
   gl.bindVertexArray(gl.createVertexArray()); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   texHielo = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texHielo); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array(3));
 }
 const mapaBits = async b => { try { return await createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) } catch { return createImageBitmap(b) } };
+function texturaDe(d, w, h) { const t = textura(null, gl.NEAREST); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, d); return t }
 function textura(bm, filtro) {
   const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bm);
+  if (bm) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bm);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filtro); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filtro);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   return t;
 }
 
-/* ---------- mosaicos: nivel 0 = mundo entero; 1..3 = 4x2, 8x4, 16x8 (hasta 1,8 km); 4 = 16x8 de 900 m en tierra;
-   5 = 32x16 de 450 m en costas y tierras bajas. En 4 y 5 el negro es «sin dato»: se ve la capa de abajo ---------- */
-const COLS = [1, 4, 8, 16, 16, 32], FILAS = [1, 2, 4, 8, 8, 16], METROS = [14826, 7413, 3706, 1853, 926.6, 463.3], FINO = 5;
-let finos = new Set();
-const metros = l => METROS[l], falta0 = -2048;
-const TT = new Map(); let bajando = 0, cuadro = 0;
-const cols = l => COLS[l], filas = l => FILAS[l];
+/* ---------- mosaicos: 0 = mundo entero; 1..3 = 4x2, 8x4, 16x8 (hasta 1,8 km); 4 = 16x8 de 900 m en tierra; 5 = 32x16 de 450 m en
+   costas y tierras bajas; 6..9 = roca bajo Groenlandia (norte) y la Antártida (sur), de 14,8 a 1,8 km; 19..22 = relieve fino de fino.js
+   en Mercator, zoom 9 a 12. En 4..9 el negro es «sin dato»: se ve la capa de abajo ---------- */
+const COLS = [1, 4, 8, 16, 16, 32, 1, 2, 4, 8], FILAS = [1, 2, 4, 8, 8, 16, 2, 2, 2, 4], METROS = [14826, 7413, 3706, 1853, 926.6, 463.3, 14826, 7413, 3706, 1853], FINO = 5, ZF = 19;
+let finos = new Set(), hielos = new Set(), sinG = false, sinA = false;
+const metros = l => METROS[l] || 100, falta0 = -2048, esHielo = l => l > 5 && l < 10, sur = (l, y) => y >= FILAS[l] / 2;
+const TT = new Map(); let bajando = 0, bajandoF = 0, cuadro = 0;
+const cols = l => COLS[l] || 2 ** (l - 11), filas = l => FILAS[l] || 2 ** (l - 11), orden = l => l < 6 ? l : l >= ZF ? l - ZF + 6 : l + 4;
+/* fila (con decimales) de una latitud en cada capa, y la latitud del borde de una fila */
+const merc = lat => (1 - Math.asinh(Math.tan(tope(lat, -85, 85) * R)) / Math.PI) / 2, filaDe = (l, lat) => (l >= ZF ? merc(lat) : (90 - lat) / 180) * filas(l);
+const latFila = (l, y) => l >= ZF ? Math.atan(Math.sinh(Math.PI * (1 - 2 * y / filas(l)))) / R : 90 - y * 180 / filas(l);
+const hayFino = (l, y) => { const a = latFila(l, y + .5); return a < 80 && a > -60 };
+/* obreros del relieve fino: se crean al primer acercamiento */
+let obF = null, sigF = 0; const espF = new Map();
+const pideFino = async (zz, x, y) => {
+  obF ??= fetch('costa/indice.txt').then(r => { if (!r.ok) throw Error(r.status); return r.text() }).then(indice => [0, 1].map(() => { const o = new Worker('fino.js'); o.postMessage({ finos: [...finos], indice }); o.onmessage = ({ data }) => { const [ok, mal] = espF.get(data.id); espF.delete(data.id); data.error ? mal(Error(data.error)) : ok(data) }; return o }));
+  const o = await obF.catch(e => { obF = null; throw e }); return new Promise((ok, mal) => { const id = ++sigF; espF.set(id, [ok, mal]); o[(x + y) % 2].postMessage({ id, zz, x, y, gl: !cpu }) });
+};
+async function traeFino(l, x, y) {
+  const id = `${l}-${x}-${y}`, t = { l, x, y, id, tex: null, uso: cuadro }; TT.set(id, t); bajandoF++;
+  try { const d = await pideFino(l - 10, x, y); finoBien++; finoMal = 0; if (cpu) Object.assign(t, { w: d.w, h: d.h, z: d.z, f: d.f, s: d.s, tex: true }); else { t.w = d.w; t.h = d.h; t.tex = texturaDe(d.t, d.w, d.h) } }
+  catch (e) { console.warn('relieve fino', id, e); if (++finoMal > 5 && !finoBien) { finoOk = false; acota(); notaFino() } else setTimeout(() => { TT.delete(id); pide() }, 4000) }
+  bajandoF--; pide();
+}
+const notaFino = () => { for (const e of document.querySelectorAll('.fino')) e.hidden = !finoOk };
 async function trae(l, x, y) {
   const id = `${l}-${x}-${y}`, t = { l, x, y, tex: null, uso: cuadro, n: 0 }; TT.set(id, t); bajando++;
   try {
@@ -119,27 +143,38 @@ async function trae(l, x, y) {
 }
 function visibles(l) {
   const c = cols(l), f = filas(l), x0 = cx - W / esc / 2, x1 = cx + W / esc / 2, y0 = Math.max(0, cy - H / esc / 2), y1 = Math.min(ALTO, cy + H / esc / 2), s = [];
-  const f0 = tope(Math.floor((90 - latDe(y0)) / 180 * f), 0, f - 1), f1 = tope(Math.floor((90 - latDe(y1)) / 180 * f), 0, f - 1);
+  const f0 = tope(Math.floor(filaDe(l, latDe(y0))), 0, f - 1), f1 = tope(Math.floor(filaDe(l, latDe(y1))), 0, f - 1);
   for (let y = f0; y <= f1; y++) for (let x = Math.floor(x0 * c); x <= Math.floor(x1 * c); x++) s.push([(x % c + c) % c, y, x]);
   return s;
 }
-const nivelMosaico = () => { const w = esc * D; return w < 3600 ? 0 : w < 7600 ? 1 : w < 15500 ? 2 : w < 36000 || !finos.size ? 3 : FINO };
+const nivelMosaico = () => { const w = esc * D; return w < 3600 ? 0 : w < 7600 ? 1 : w < 15500 ? 2 : w < 36000 || !finos.size ? 3 : w < 1e5 || !finoOk ? FINO : ZF + tope(Math.round(Math.log2(w / 256)) - 9, 0, 3) };
 
 function pintaMapa() {
-  cuadro++; const obj = nivelMosaico(), falta = []; let lista = [];
+  cuadro++; const obj = nivelMosaico(), falta = [], lista = [], meta1 = meta ?? L;
+  const mira = (l, x, y, xr, quiero) => {
+    const t = TT.get(`${l}-${x}-${y}`); if (!t) { if (quiero) falta.push([l, x, y, Math.abs((xr + .5) / cols(l) - cx) + Math.abs(py((latFila(l, y) + latFila(l, y + 1)) / 2) - cy)]); return false }
+    t.uso = cuadro; if (t.tex) lista.push({ t, xr, c: cols(l), f: filas(l) }); return !!t.tex;
+  };
+  /* Sin hielo: la roca va encima de todo. El blanco se quita recién cuando esa capa está lista; se pide antes si el nivel va hacia allá. */
+  sinG = sinA = false;
+  if (hielos.size) for (const [umbral, s] of [[SIN_G, false], [SIN_A, true]]) {
+    if (Math.max(L, meta1) < umbral) continue; const n = lista.length, l0 = 6 + Math.min(3, obj); let listo = false;
+    for (let l = l0; l > 5 && !listo; l--) { listo = true; for (const [x, y, xr] of visibles(l)) if (sur(l, y) === s && hielos.has(`${l}-${x}-${y}`) && !mira(l, x, y, xr, l === l0 || l === 6)) listo = false }
+    if (!listo || L < umbral) lista.length = n; else if (s) sinA = true; else sinG = true;
+  }
   for (let l = obj; l >= 0; l--) {
+    if (l >= 6 && l < ZF) l = FINO;
     let completo = true;
     for (const [x, y, xr] of visibles(l)) {
-      if (l > 3) { completo = false; if (!finos.has(`${l}-${x}-${y}`)) continue }
-      const t = TT.get(`${l}-${x}-${y}`);
-      if (!t) { completo = false; if (l === obj || l === 0 || (l > 2 && obj === FINO)) falta.push([l, x, y, Math.abs((xr + .5) / cols(l) - cx) + Math.abs((y + .5) / filas(l) - cy / ALTO)]); continue }
-      t.uso = cuadro; if (t.tex) lista.push({ t, xr, c: cols(l), f: filas(l) }); else completo = false;
+      if (l >= ZF ? !hayFino(l, y) : l > 3) { completo = false; if (l >= ZF || !finos.has(`${l}-${x}-${y}`)) continue }
+      if (!mira(l, x, y, xr, l === obj || l === 0 || (l > 2 && l <= FINO && obj >= FINO))) completo = false;
     }
     if (completo && TT.has('0-0-0')) break;
   }
-  if (cpu) { if (lista.length) cpu.pinta(lista.reverse(), { cx, cy, esc: esc * D, L, marca: resalta, w: cv.width, h: cv.height }) } else pintaGL(lista);
-  falta.sort((a, b) => a[0] - b[0] || a[3] - b[3]);
-  for (const [l, x, y] of falta) if (bajando < 6 && !TT.has(`${l}-${x}-${y}`)) trae(l, x, y);
+  lista.sort((a, b) => orden(b.t.l) - orden(a.t.l));
+  if (cpu) { if (lista.length) cpu.pinta(lista.reverse(), { cx, cy, esc: esc * D, L, marca: resalta, w: cv.width, h: cv.height, sinG, sinA }) } else pintaGL(lista);
+  falta.sort((a, b) => orden(a[0]) - orden(b[0]) || a[3] - b[3]);
+  for (const [l, x, y] of falta) if (!TT.has(`${l}-${x}-${y}`)) { if (l >= ZF) { if (bajandoF < 6) traeFino(l, x, y) } else if (bajando < 6) trae(l, x, y) }
   /* Memoria: se sueltan los mosaicos menos usados al pasar de ~90 millones de celdas. */
   let peso = 0; for (const t of TT.values()) peso += (t.w || 0) * (t.h || 0);
   if (peso > 9e7) for (const [id, t] of [...TT].sort((a, b) => a[1].uso - b[1].uso)) { if (peso <= 7e7) break; if (t.l && t.tex && t.uso < cuadro - 2) { peso -= t.w * t.h; if (gl) gl.deleteTexture(t.tex); TT.delete(id) } }
@@ -147,12 +182,12 @@ function pintaMapa() {
 function pintaGL(lista) {
   gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(.07, .25, .4, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.useProgram(prog); gl.uniform1i(u.t, 0); gl.uniform1i(u.hielo, 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texHielo); gl.activeTexture(gl.TEXTURE0);
-  gl.uniform1f(u.L, cod(L)); gl.uniform1f(u.Lm, L); gl.uniform1f(u.marca, resalta ? 1 : 0);
+  gl.uniform1f(u.L, cod(L)); gl.uniform1f(u.Lm, L); gl.uniform1f(u.marca, resalta ? 1 : 0); gl.uniform2f(u.sinh2, sinG ? 1 : 0, sinA ? 1 : 0);
   const X = v => ((v - cx) * esc) / W * 2, Y = v => -((v - cy) * esc) / H * 2;
   for (const { t, xr, c, f } of lista) {
-    const la0 = 90 - t.y * 180 / f, la1 = 90 - (t.y + 1) * 180 / f;
+    const la0 = latFila(t.l, t.y), la1 = latFila(t.l, t.y + 1), me = t.l >= ZF, cur = me ? (filaDe(t.l, latDe((py(la0) + py(la1)) / 2)) - t.y - .5) * 4 : 9;
     gl.bindTexture(gl.TEXTURE_2D, t.tex);
-    gl.uniform4f(u.q, X(xr / c), Y(py(la0)), X((xr + 1) / c), Y(py(la1))); gl.uniform1f(u.z, -t.l * .1);
+    gl.uniform4f(u.q, X(xr / c), Y(py(la0)), X((xr + 1) / c), Y(py(la1))); gl.uniform1f(u.z, -orden(t.l) * .06); gl.uniform1f(u.cur, cur);
     gl.uniform4f(u.geo, t.x / c * 2 * Math.PI - Math.PI, 2 * Math.PI / c, la0 * R, 180 / f * R);
     gl.uniform2f(u.my, YM - py(la0) * 2 * Math.PI, YM - py(la1) * 2 * Math.PI); gl.uniform3f(u.tam, t.w, t.h, t.l ? 1 : 0); gl.uniform1f(u.texel, metros(t.l));
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -161,15 +196,15 @@ function pintaGL(lista) {
 
 /* Lee la celda exacta bajo un punto desde la textura más fina que esté cargada. */
 function lee(lon, lat) {
-  for (let l = FINO; l >= 0; l--) {
-    const c = cols(l), f = filas(l), gx = (lon + 180) / 360 * c, gy = (90 - lat) / 180 * f, x = Math.min(c - 1, Math.floor(gx)), y = tope(Math.floor(gy), 0, f - 1), t = TT.get(`${l}-${x}-${y}`);
+  for (const l of [9, 8, 7, 6, 22, 21, 20, 19, 5, 4, 3, 2, 1, 0]) {
+    const c = cols(l), f = filas(l), gx = (lon + 180) / 360 * c, gy = filaDe(l, lat), roca = esHielo(l); if (roca && !(lat < 0 ? sinA : sinG)) continue; const x = Math.min(c - 1, Math.floor(gx)), y = tope(Math.floor(gy), 0, f - 1), t = TT.get(`${l}-${x}-${y}`);
     if (!t?.tex) continue;
     const m = l ? 1 : 0, i = tope(Math.floor((gx - x) * (t.w - 2 * m)) + m, 0, t.w - 1), j = tope(Math.floor((gy - y) * (t.h - 2 * m)) + m, 0, t.h - 1);
-    if (cpu) { const n = j * t.w + i; if (t.z[n] === falta0) continue; return { z: t.z[n], f: t.f[n], lago: t.s[n] & 1 } }
+    if (cpu) { const n = j * t.w + i; if (t.z[n] === falta0) continue; return { z: t.z[n], f: t.f[n], lago: t.s[n] & 1, roca } }
     const fb = gl.createFramebuffer(), b = new Uint8Array(4);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0);
     gl.readPixels(i, j, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb);
-    const z = b[0] + (b[1] & 15) * 256 - 2048; if (z === falta0) continue; return { z, f: z + (b[1] >> 4 & 7) * 256 + b[2], lago: b[1] > 127 };
+    const z = b[0] + (b[1] & 15) * 256 - 2048; if (z === falta0) continue; return { z, f: z + (b[1] >> 4 & 7) * 256 + b[2], lago: b[1] > 127, roca };
   }
 }
 
@@ -210,12 +245,14 @@ function pintaCapa() {
     }
   }
   /* escala gráfica en la latitud del centro */
-  const kmpx = 40075 * Math.cos(latDe(cy) * R) / esc; if (k > 3) { const km = [2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2].find(v => v / kmpx < 130) || 2, a = km / kmpx; ct.font = '600 13px Barlow,sans-serif'; ct.lineWidth = 5; ct.strokeStyle = 'rgba(255,255,255,.85)'; const tr = () => { ct.beginPath(); ct.moveTo(14, H - 20); ct.lineTo(14, H - 14); ct.lineTo(14 + a, H - 14); ct.lineTo(14 + a, H - 20); ct.stroke() }; tr(); ct.lineWidth = 2; ct.strokeStyle = '#12212b'; tr(); texto(`${nf(km)} km`, 18, H - 27, '#12212b', 'rgba(255,255,255,.85)') }
+  const kmpx = 40075 * Math.cos(latDe(cy) * R) / esc; if (k > 3) { const km = [2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1, .5, .2].find(v => v / kmpx < 130) || .2, a = km / kmpx; ct.font = '600 13px Barlow,sans-serif'; ct.lineWidth = 5; ct.strokeStyle = 'rgba(255,255,255,.85)'; const tr = () => { ct.beginPath(); ct.moveTo(14, H - 20); ct.lineTo(14, H - 14); ct.lineTo(14 + a, H - 14); ct.lineTo(14 + a, H - 20); ct.stroke() }; tr(); ct.lineWidth = 2; ct.strokeStyle = '#12212b'; tr(); texto(km < 1 ? `${nf(km * 1000)} m` : `${nf(km)} km`, 18, H - 27, '#12212b', 'rgba(255,255,255,.85)') }
   if (pt) cada(pt.lon, x => { const y = Y(py(pt.lat)); ct.beginPath(); ct.arc(x, y, 8, 0, 7); ct.lineWidth = 4; ct.strokeStyle = '#fff'; ct.stroke(); ct.lineWidth = 2; ct.strokeStyle = '#0b2233'; ct.stroke() });
 }
 
 /* ---------- punto consultado ---------- */
-const gr = (v, a, b) => `${nf(Math.abs(v), 2)}° ${v < 0 ? b : a}`;
+const gr = (v, a, b) => `${nf(Math.abs(v), esc > 2e5 ? 4 : 2)}° ${v < 0 ? b : a}`;
+let masHielo = null;
+const valHielo = (c, lon, lat) => masHielo ? masHielo[c][Math.min(masHielo.h - 1, Math.floor((90 - lat) / 180 * masHielo.h)) * masHielo.w + Math.floor(((lon + 180) / 360 % 1 + 1) % 1 * masHielo.w)] : 0, hieloG = (lon, lat) => valHielo('g', lon, lat) > 127, hayHielo = (lon, lat) => valHielo('o', lon, lat) > 127 || hieloG(lon, lat);
 function pintaPunto() {
   const c = $('punto'); if (!pt) { c.hidden = true; return }
   const d = lee(pt.lon, pt.lat); if (!d) return;
@@ -223,6 +260,8 @@ function pintaPunto() {
   let a, b;
   if (mar) { a = `Fondo marino a ${nf(-z)} m de profundidad`; b = moj ? `Con este nivel: ${nf(Math.max(1, pr))} m bajo el agua` : `Con este nivel: emerge ${nf(Math.max(0, -pr))} m` }
   else { a = d.lago ? 'Lago' : `${nf(z)} m sobre el mar de hoy`; if (!d.lago && z < 0) a = `${nf(-z)} m bajo el mar de hoy, en seco`; b = moj ? (d.lago ? 'Con este nivel: unido al océano' : `Con este nivel: ${nf(Math.max(1, pr))} m bajo el agua`) : `El mar llega al pasar de +${nf(Math.round(f))}\u00a0m` }
+  if (!d.roca && !mar && !d.lago && hayHielo(pt.lon, pt.lat)) { const n = hieloG(pt.lon, pt.lat) ? SIN_G : SIN_A; if (L < n) { a = `Hielo a ${nf(z)} m sobre el mar de hoy`; b = `En el mapa desaparece desde +${n}\u00a0m` } }
+  if (d.roca) { a = z < 0 ? `Roca a ${nf(-z)} m bajo el mar de hoy` : `Roca a ${nf(z)} m sobre el mar de hoy`; b = `Sin el hielo. ${b}` }
   c.replaceChildren(...[['b', a], ['span', b], ['span', `${gr(pt.lat, 'N', 'S')}, ${gr(pt.lon, 'E', 'O')}`], ['button', '×']].map(([t, s]) => Object.assign(document.createElement(t), { textContent: s })));
   const x = c.lastChild; x.setAttribute('aria-label', 'Cerrar'); x.onclick = () => { pt = null; pide() }; c.hidden = false;
   let dx = px(pt.lon) - cx; dx -= Math.round(dx); const X = dx * esc + W / 2, Y = (py(pt.lat) - cy) * esc + H / 2; if (X < 0 || X > W || Y < 0 || Y > H) { c.hidden = true; return }
@@ -260,8 +299,8 @@ function pintaPanel() {
   const c = cod(v), sube = v > 0, baja = v < 0; $('panel').classList.toggle('baja', baja); $('cifras').hidden = $('sl').hidden = !v; $('sp').hidden = !sube;
   if (!v) { $('frase').textContent = 'Así está hoy. Mueve la regla para subir o bajar el agua, o toca el mapa para ver la altura de un lugar.'; return }
   if (sube) {
-    const p = cifras.perdida[Math.min(c, cifras.perdida.length - 1)] * 100, g = cifras.afectada[Math.min(c, cifras.afectada.length - 1)] * 1e4;
-    $('frase').textContent = `El mar sube ${nf(v)} m. En rojo, la tierra que queda bajo el agua.`;
+    const hh = cifras.hielo, i = Math.min(c, cifras.perdida.length - 1), p = (cifras.perdida[i] + (hh && v >= SIN_G ? hh.g.d[i] : 0) + (hh && v >= SIN_A ? hh.a.d[i] : 0)) * 100, g = cifras.afectada[Math.min(c, cifras.afectada.length - 1)] * 1e4;
+    $('frase').textContent = `El mar sube ${nf(v)} m. En rojo, la tierra que queda bajo el agua.${hh && v >= SIN_G ? ` ${v >= SIN_A ? 'Groenlandia y la Antártida se ven' : 'Groenlandia se ve'} sin hielo: otros ${area(hh.g.mar + (v >= SIN_A ? hh.a.mar : 0)).join(' ')} pasan a ser mar, porque su roca ya está bajo el nivel de hoy.` : ''}`;
     $('c1').textContent = area(p)[0]; $('t1').textContent = `${area(p)[1]} de tierra inundada, el ${nf(p / cifras.tierra * 100, p / cifras.tierra < .1 ? 1 : 0)} % de la actual`;
     $('c2').textContent = gente(g)[0]; $('t2').textContent = `${gente(g)[1]} viven hoy ahí, el ${nf(g / cifras.gente / 10, g / cifras.gente < 100 ? 1 : 0)} % del mundo`;
     const top = cifras.paises.map(q => [q[0], q[1], inter(cifras.niveles, q[2], c)]).sort((a, b) => b[2] - a[2]).slice(0, 5), mx = top[0][2] || 1;
@@ -315,7 +354,7 @@ $('resalta').onchange = e => { resalta = e.target.checked; pide(); guarda() };
 
 const mp = $('mapa'), dedos = new Map(); let mov = 0, dist = 0;
 const lugar = e => { const r = mp.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] };
-const acerca = (f, x = W / 2, y = H / 2) => { cancelAnimationFrame(animV); const wx = cx + (x - W / 2) / esc, wy = cy + (y - H / 2) / esc; esc = tope(esc * f, escMin(), ZMAX); cx = wx - (x - W / 2) / esc; cy = wy - (y - H / 2) / esc; acota(); pide(); guarda() };
+const acerca = (f, x = W / 2, y = H / 2) => { cancelAnimationFrame(animV); const wx = cx + (x - W / 2) / esc, wy = cy + (y - H / 2) / esc; esc = tope(esc * f, escMin(), zmax()); cx = wx - (x - W / 2) / esc; cy = wy - (y - H / 2) / esc; acota(); pide(); guarda() };
 mp.addEventListener('pointerdown', e => { if (e.target.closest('.caja')) return; cancelAnimationFrame(animV); mp.setPointerCapture(e.pointerId); dedos.set(e.pointerId, lugar(e)); if (dedos.size === 1) mov = 0; if (dedos.size === 2) { const [a, b] = [...dedos.values()]; dist = Math.hypot(a[0] - b[0], a[1] - b[1]) } $('res').hidden = true });
 mp.addEventListener('pointermove', e => { const a = dedos.get(e.pointerId); if (!a) return; const b = lugar(e), n = dedos.size; mov += Math.hypot(b[0] - a[0], b[1] - a[1]); dedos.set(e.pointerId, b); if (mov > 5) mp.classList.add('mueve');
   cx -= (b[0] - a[0]) / esc / n; cy -= (b[1] - a[1]) / esc / n; if (n === 2) { const [p, q] = [...dedos.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (dist) acerca(d / dist, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); dist = d } acota(); pide() });
@@ -333,7 +372,7 @@ const q = $('q'), res = $('res'), ir = i => { const h = hall[i]; if (!h) return;
 function busca() {
   const s = llano(q.value.trim()); if (!capas || !s) { res.hidden = true; return }
   const p = capas.paises.map(c => [c[0], c[1], c[2], 5, 'país', 1e9]), t = ciudades.map(c => [c[0], c[1], c[2], c[4] > 1e6 ? 45 : 80, '', c[4], c[7]]);
-  if (s.length > 2) { for (const v of LU.values()) for (const c of v) if (llano(c[0]).includes(s)) t.push([c[0], c[1], c[2], 130, `${nf(c[3])} hab.`, c[3]]); todosLugares() }
+  if (s.length > 2) { for (const v of LU.values()) for (const c of v) if (llano(c[0]).includes(s)) t.push([c[0], c[1], c[2], finoOk ? 420 : 130, `${nf(c[3])} hab.`, c[3]]); todosLugares() }
   /* primero lo que empieza igual y, dentro de eso, lo más poblado; c[6] es el nombre original */
   const em = c => llano(c[0]).startsWith(s) || (c[6] && llano(c[6]).startsWith(s)) ? 1 : 0;
   hall = [...p, ...t].filter(c => llano(c[0]).includes(s) || (c[6] && llano(c[6]).includes(s))).sort((a, b) => em(b) - em(a) || b[5] - a[5]).slice(0, 6); sel = 0;
@@ -357,13 +396,14 @@ async function arranca(previo) {
   const r = mp.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height); esc = escMin() * (s && Number.isFinite(s.k) ? Math.max(1, s.k) : 1);
   const tam = new ResizeObserver(mide); tam.observe(mp); tam.observe(rg); mide();
   cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { TT.clear(); inicia(); hielo(); pide() });
-  hielo();
+  hielo(); notaFino();
   const [a, b] = await Promise.all(['capas.json', 'cifras.json'].map(f => fetch(f).then(r => r.json()).catch(() => null)));
   cifras = b;
-  if (a) { trazo = traza(a.fronteras); finos = new Set(a.finos); bloques = new Set(a.bloques); sueltos = new Set(a.sueltos); capas = a; ciudades = a.ciudades; porGente = [...ciudades].filter(c => c[4] >= 1e5).sort((x, y) => y[4] - x[4]) }
+  if (a) { trazo = traza(a.fronteras); finos = new Set(a.finos); hielos = new Set(a.hielos); bloques = new Set(a.bloques); sueltos = new Set(a.sueltos); capas = a; ciudades = a.ciudades; porGente = [...ciudades].filter(c => c[4] >= 1e5).sort((x, y) => y[4] - x[4]) }
   refresca(); for (const f of ['500 14px Barlow', '600 15px "Barlow Semi Condensed"']) document.fonts?.load(f, 'áñ').then(pide, () => { });
 }
-const hielo = () => fetch('m/hielo.png').then(r => r.blob()).then(async b => { if (cpu) cpu.pon(await cpu.decodifica(await b.arrayBuffer())); else texHielo = textura(await mapaBits(b), gl.LINEAR); pide() }).catch(() => { });
+const hielo = () => fetch('m/hielo.webp').then(r => r.blob()).then(async b => { if (cpu) { const h = await cpu.decodifica(await b.arrayBuffer()); cpu.pon(h); masHielo = { w: h.w, h: h.h, o: h.s, g: h.g } }
+  else { const m = await mapaBits(b), w = m.width >> 1, h = m.height >> 1, c = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d', { willReadFrequently: true }); c.drawImage(m, 0, 0, w, h); const p = c.getImageData(0, 0, w, h).data, o = new Uint8Array(w * h), g = new Uint8Array(w * h); for (let i = 0; i < o.length; i++) { o[i] = p[4 * i]; g[i] = p[4 * i + 1] } masHielo = { w, h, o, g }; texHielo = textura(m, gl.LINEAR) } pide() }).catch(() => { });
 window.claude?.hot?.snapshot?.(estado);
 window.claude?.hot?.ready ? window.claude.hot.ready(arranca) : arranca(window.claude?.hot?.data);
 }

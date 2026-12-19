@@ -74,6 +74,7 @@ h2{font-size:18px;line-height:1.2;font-weight:600;margin:22px 0 8px}
 .op input{width:20px;height:20px;accent-color:var(--mar)}
 footer{font-size:13px;line-height:1.45;color:var(--sub);border-top:1px solid var(--rule);margin-top:14px;padding-top:12px}
 footer p{margin:0 0 8px}
+footer a{color:inherit}
 
 @media(max-width:940px){
  body{grid-template:minmax(0,1fr) minmax(0,44%)/68px minmax(0,1fr)}
@@ -133,8 +134,10 @@ footer p{margin:0 0 8px}
   <section id="sl"><h2 id="hl"></h2><div id="lugares"></div></section>
   <label class="op"><input type="checkbox" id="resalta" checked> Resaltar lo que cambia respecto de hoy</label>
   <footer>
-    <p>Al acercarse, cada celda guarda la altura media de 450 m de terreno en costas y tierras bajas, 900 m en el resto, y 1,8 km en zonas polares y mar abierto; las cifras de superficie y población se calcularon con celdas de 1,8 km. Solo se inunda lo que queda conectado con el océano. Groenlandia y la Antártida se muestran con su hielo actual en todos los niveles. No considera diques, mareas, erosión ni hundimiento del terreno, así que los cambios de pocos metros son orientativos.</p>
-    <p>Fuentes: relieve y fondo marino ETOPO 2022 (NOAA), población 2025 GHS-POP (Comisión Europea), costas GSHHG, límites y ciudades Natural Earth, localidades GeoNames (CC BY 4.0).</p>
+    <p>Cada celda guarda la altura media de 450 m de terreno en costas y tierras bajas, 900 m en el resto, y 1,8 km en zonas polares y mar abierto<span class="fino" hidden>; al acercarse más se carga un relieve de unos 30 m, nivelado con el anterior, cuyo detalle incluye edificios y árboles</span>. Las cifras de superficie y población se calcularon con celdas de 1,8 km. Solo se inunda lo que queda conectado con el océano.</p>
+    <p>Desde +7 m Groenlandia se muestra sin hielo, y desde +66 m también la Antártida y los demás glaciares. Se ve la roca a su altura actual: sin el peso del hielo subiría cientos de metros a lo largo de miles de años, y eso no está considerado.</p>
+    <p>No considera diques, mareas, erosión ni hundimiento del terreno, así que los cambios de pocos metros son orientativos.</p>
+    <p>Fuentes: relieve y fondo marino y roca bajo el hielo ETOPO 2022 (NOAA), población 2025 GHS-POP (Comisión Europea), costas GSHHG, límites y ciudades Natural Earth, localidades GeoNames (CC BY 4.0).<span class="fino" hidden> Relieve fino: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a> de Mapzen, servido por Amazon. Costa fina: © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a> (ODbL).</span></p>
   </footer>
   </div>
 </aside>
