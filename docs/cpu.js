@@ -10,7 +10,7 @@ function MotorCPU(lienzo, { YM, cod, met, listo }) {
         const blob = new Blob([buf]); let bm; try { bm = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) } catch { bm = await createImageBitmap(blob) }
         const w = bm.width, h = bm.height, c = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true }); c.drawImage(bm, 0, 0);
         const d = c.getImageData(0, 0, w, h).data, n = w * h;
-        if (!geo) { const s = new Uint8Array(n), g = new Uint8Array(n); for (let i = 0; i < n; i++) { s[i] = d[i * 4]; g[i] = d[i * 4 + 1] } postMessage({ id, w, h, s, g }, [s.buffer, g.buffer]); return }
+        if (!geo) { const s = new Uint8Array(n), g = new Uint8Array(n), b = new Uint8Array(n); for (let i = 0; i < n; i++) { s[i] = d[i * 4]; g[i] = d[i * 4 + 1]; b[i] = d[i * 4 + 2] } postMessage({ id, w, h, s, g, b }, [s.buffer, g.buffer, b.buffer]); return }
         const z = new Int16Array(n), f = new Int16Array(n), s = new Uint8Array(n);
         for (let i = 0, j = 0; i < n; i++, j += 4) { const g = d[j + 1]; z[i] = d[j] + (g & 15) * 256 - 2048; f[i] = z[i] + (g >> 4 & 7) * 256 + d[j + 2] }
         const ex = (geo.texel < 1850 ? .42 : Math.pow(geo.texel / 1850, .55)) / geo.texel / 2;
@@ -33,10 +33,10 @@ function MotorCPU(lienzo, { YM, cod, met, listo }) {
 
   /* Las cotas se interpolan en escala comprimida para que los acantilados no corran la costa. */
   const gc = v => Math.sign(v) * Math.log1p(Math.abs(v) / 4), G = new Float32Array(4096).map((_, i) => gc(i - 2047.5));
-  let hielo = null, n = 0, gw = 0, gh = 0, fg, zg, sg, hg, img, pix, mq = null, claveM = '', lz = null, clave = '', ult = 0, reloj = 0, tintas = '', T;
-  const reserva = (w, h) => { if (gw === w && gh === h) return; gw = w; gh = h; n = w * h; fg = new Float32Array(n); zg = new Int16Array(n); sg = new Uint8Array(n); hg = new Uint8Array(n); img = new ImageData(w, h); pix = new Uint32Array(img.data.buffer) };
+  let hielo = null, h21 = null, ir, ig, ib, hay21 = false, n = 0, gw = 0, gh = 0, fg, zg, sg, hg, img, pix, mq = null, claveM = '', lz = null, clave = '', ult = 0, reloj = 0, tintas = '', T;
+  const reserva = (w, h) => { if (gw === w && gh === h) return; gw = w; gh = h; n = w * h; fg = new Float32Array(n); zg = new Int16Array(n); sg = new Uint8Array(n); hg = new Uint8Array(n); ir = new Float32Array(n); ig = new Uint8Array(n); ib = new Uint8Array(n); img = new ImageData(w, h); pix = new Uint32Array(img.data.buffer) };
 
-  function muestrea(lista, cx, cy, esc, fino, sinG, sinA) {
+  function muestrea(lista, cx, cy, esc, fino, sinG, sinA, glaciar) {
     const w = gw, h = gh, col = new Int32Array(w), co2 = new Int32Array(w), cf = new Float32Array(w), fila = new Float64Array(h), filaM = new Float64Array(h);
     for (let j = 0; j < h; j++) fila[j] = 90 - 1.25 * Math.atan(Math.sinh(.8 * (YM - (cy + (j + .5 - h / 2) / esc) * 2 * Math.PI))) / R;
     for (let j = 0; j < h; j++) filaM[j] = (1 - Math.asinh(Math.tan(Math.max(-85, Math.min(85, 90 - fila[j])) * R)) / Math.PI) / 2;
@@ -58,6 +58,16 @@ function MotorCPU(lienzo, { YM, cod, met, listo }) {
         }
       }
     }
+    /* hielos de la última glaciación: nivel al que desaparecen, sombra y cobertura en el máximo */
+    hay21 = false;
+    if (h21 && glaciar) {
+      const { w: W, h: H, s: S, g: Gg, b: Bb } = h21, filas = h21.filas ??= Uint8Array.from({ length: H }, (_, y) => { for (let i = y * W, f = i + W; i < f; i++) if (S[i] || Bb[i]) return 1; return 0 }); ir.fill(0); ib.fill(0);
+      for (let j = 0; j < h; j++) {
+        const q = Math.max(0, Math.min(H - 1.001, fila[j] / 180 * H - .5)), b = Math.floor(q), fy = q - b, A = b * W, B = A + W; if (!filas[b] && !filas[b + 1]) continue; hay21 = true;
+        for (let i = 0, o = j * w; i < w; i++, o++) { let u = cx + (i + .5 - w / 2) / esc; u = (u - Math.floor(u)) * W - .5; if (u < 0) u += W; const a = Math.floor(u), c = (a + 1) % W, fx = u - a, p = A + a, r = A + c, s = B + a, t = B + c; if (!(S[p] | S[r] | S[s] | S[t])) continue;
+          const k1 = (1 - fx) * (1 - fy), k2 = fx * (1 - fy), k3 = (1 - fx) * fy, k4 = fx * fy; ir[o] = S[p] * k1 + S[r] * k2 + S[s] * k3 + S[t] * k4; ig[o] = Gg[p] * k1 + Gg[r] * k2 + Gg[s] * k3 + Gg[t] * k4; ib[o] = Bb[p] * k1 + Bb[r] * k2 + Bb[s] * k3 + Bb[t] * k4 }
+      }
+    }
     if (!hielo || sinA) { hg.fill(0); return }
     const { w: W, h: H } = hielo, S = sinG ? hielo.s : hielo.t ??= hielo.s.map((v, i) => Math.min(255, v + hielo.g[i]));
     for (let j = 0, o = 0; j < h; j++) {
@@ -77,11 +87,11 @@ function MotorCPU(lienzo, { YM, cod, met, listo }) {
   const lim = (a, b) => v => Math.min(b, Math.max(a, v)), sT = new Uint8Array(256).map((_, i) => lim(58, 164)(i)), sA = new Uint8Array(256).map((_, i) => 128 + (lim(77, 173)(i) - 128) * .5);
   function colorea(L, marca, sinLago) {
     const k = `${L}`; if (k !== tintas) { T = tinta(L); tintas = k }
-    const [mar, tie, roj, are] = T, gl = gc(cod(L)), w = gw, otra = Math.abs(L) > .5, kl = sinLago ? 0 : 1; let o = 0;
+    const [mar, tie, roj, are] = T, gl = gc(cod(L)), w = gw, otra = Math.abs(L) > .5, kl = sinLago ? 0 : 1, c21 = 60 + 1.5 * (120 + L), max21 = L < -119.5, cob = hay21 && L < 0 ? o => { if (max21) return ib[o] / 255; const t = (ir[o] - c21 + 1) / 2; return t <= 0 ? 0 : t >= 1 ? 1 : t } : null; let o = 0;
     for (let j = 0; j < gh; j++) for (let i = 0; i < w; i++, o++) {
-      const f = fg[o], moj = f < gl, hoy = f < 0, lago = sg[o] & kl, c = (zg[o] + 2048) * 3; let r, g, b, s, a = moj ? marca && !hoy && !lago ? roj : mar : marca && hoy ? are : tie;
+      const f = fg[o], moj = f < gl, hoy = f < 0, lago = sg[o] & kl, c = (zg[o] + 2048) * 3; let e0 = 0, r, g, b, s, a = moj ? marca && !hoy && !lago ? roj : mar : marca && hoy ? are : tie;
       if (!moj && lago) { r = 74; g = 150; b = 196; s = 128 }
-      else { r = a[c]; g = a[c + 1]; b = a[c + 2]; s = moj ? sA[sg[o]] : sT[sg[o]]; if (a === tie) { const y = hg[o]; if (y > 76) { const e = y > 153 ? 1 : (y - 76) / 77; r += (244 - r) * e; g += (249 - g) * e; b += (251 - b) * e } } }
+      else { r = a[c]; g = a[c + 1]; b = a[c + 2]; s = moj ? sA[sg[o]] : sT[sg[o]]; if (a === tie) { const y = hg[o]; if (y > 76) { const e = e0 = y > 153 ? 1 : (y - 76) / 77; r += (244 - r) * e; g += (249 - g) * e; b += (251 - b) * e } } }
       const m = mq ? mq[o] & 0xffffff : 0;
       if (m) { const ag = (m & 255) / 255, ur = (m >> 8 & 255) / 255, ed = (m >> 16) / 255;
         if (moj) { if (a === roj) { const e = 1 - .16 * ur - .2 * ed; r = r * e + (mar[c] - r * e) * ag; g = g * e + (mar[c + 1] - g * e) * ag; b = b * e + (mar[c + 2] - b * e) * ag } }
@@ -90,16 +100,19 @@ function MotorCPU(lienzo, { YM, cod, met, listo }) {
       if (i && j) { const p = fg[o - 1], q = fg[o - w];
         if (p < gl !== moj || q < gl !== moj) { r = r * .4 + 8; g = g * .4 + 26; b = b * .4 + 40 }
         else if (otra && (p < 0 !== hoy || q < 0 !== hoy)) { r = r * .35 + 166; g = g * .35 + 166; b = b * .35 + 166 } }
+      if (cob && (ir[o] || ib[o])) { const q = cob(o);
+        if (q > 0) { const e = q * .9 * (1 - e0), k = 128 + (ig[o] - 128) * .5; r += (Math.min(255, 228 * k >> 7) - r) * e; g += (Math.min(255, 240 * k >> 7) - g) * e; b += (Math.min(255, 248 * k >> 7) - b) * e }
+        if (i && j && (q > .5 !== cob(o - 1) > .5 || q > .5 !== cob(o - w) > .5)) { r = r * .35 + 46; g = g * .35 + 84; b = b * .35 + 112 } }
       pix[o] = 0xff000000 | (b > 255 ? 255 : b) << 16 | (g > 255 ? 255 : g) << 8 | (r > 255 ? 255 : r);
     }
   }
 
   return {
-    decodifica, pon: h => { hielo = h; clave = '' }, mueve: () => { ult = performance.now() },
-    pinta(lista, { cx, cy, esc, L, marca, w, h, sinG, sinA, det, caja, sinLago }) {
+    decodifica, pon: h => { hielo = h; clave = '' }, pon21: h => { h21 = h; clave = '' }, mueve: () => { ult = performance.now() },
+    pinta(lista, { cx, cy, esc, L, marca, w, h, sinG, sinA, det, caja, sinLago, glaciar }) {
       const vivo = performance.now() - ult < 130, e = vivo ? 2 : 1; clearTimeout(reloj); if (vivo) reloj = setTimeout(listo, 150);
-      const k = [cx, cy, esc, w, h, e, sinG, sinA, lista.map(t => t.t.id + t.xr)].join(); reserva(Math.ceil(w / e), Math.ceil(h / e));
-      if (k !== clave) { muestrea(lista, cx, cy, esc / e, !vivo, sinG, sinA); clave = k }
+      const k = [cx, cy, esc, w, h, e, sinG, sinA, glaciar, lista.map(t => t.t.id + t.xr)].join(); reserva(Math.ceil(w / e), Math.ceil(h / e));
+      if (k !== clave) { muestrea(lista, cx, cy, esc / e, !vivo, sinG, sinA, glaciar); clave = k }
       const km = det ? [caja, gw, gh, det.n].join() : ''; if (km !== claveM) { claveM = km; mq = null;
         if (det) { if (!lz || lz.canvas.width !== gw || lz.canvas.height !== gh) lz = Object.assign(document.createElement('canvas'), { width: gw, height: gh }).getContext('2d', { alpha: false, willReadFrequently: true }); lz.fillStyle = '#000'; lz.fillRect(0, 0, gw, gh); lz.drawImage(det.mk, ...caja.map(v => v / e)); mq = new Uint32Array(lz.getImageData(0, 0, gw, gh).data.buffer) } }
       colorea(L, marca, sinLago);

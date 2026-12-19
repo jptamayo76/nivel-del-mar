@@ -23,13 +23,18 @@ const ESC = [
   [66, 'Todo el hielo del planeta derretido']];
 const PUENTES = [['Beringia', -170, 65, 5], ['Doggerland', 3, 54.5, 9], ['Sondalandia', 108, 2, 5], ['Sahul', 137, -10, 5], ['Plataforma patagónica', -64, -47, 5], ['Canal de la Mancha', -1.5, 50, 12], ['Estrecho de Bering', -169, 66, 12], ['Golfo Pérsico', 52, 27, 9]];
 
+const HELADOS = [['Hielo de Norteamérica', -92, 57, 2.1], ['Hielo del norte de Europa', 25, 66, 3], ['Hielo de la Patagonia', -71, -46.5, 4.5]];
+
 /* ---------- estado ---------- */
 /* Deshielo: desde qué nivel se muestra cada casquete sin hielo. */
 const SIN_G = 7, SIN_A = 66;
 let finoOk = !window.claude, finoBien = 0, finoMal = 0;
 const zmax = () => finoOk ? 512 * 2 ** 16 : 86400 * 5;
 let L = 66, meta = null, cx = px(-20), cy = .37, esc = 0, resalta = true, pt = null, cifras = null, capas = null, ciudades = [], W = 1, H = 1, D = 1, pend = false;
-const estado = () => ({ L: meta ?? L, cx, cy, k: esc / escMin(), resalta });
+/* hielos de la última glaciación, visibles al bajar el mar */
+let con21 = true, h21 = null, pide21 = null;
+const glaciar = () => con21 && L < 0 && !!h21;
+const estado = () => ({ L: meta ?? L, cx, cy, k: esc / escMin(), resalta, con21 });
 const escMin = () => Math.max(W, H / ALTO);
 const guarda = () => { try { localStorage.setItem('nivel-mar', JSON.stringify(estado())) } catch { } };
 const pide = () => { if (!pend) { pend = true; requestAnimationFrame(dibuja) } };
@@ -43,7 +48,7 @@ void main(){ vec2 a=vec2(gl_VertexID&1,gl_VertexID>>1); p=a; gl_Position=vec4(mi
 const FS = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 in vec2 p; out vec4 o;
-uniform sampler2D t, hielo; uniform vec4 geo; uniform vec2 my; uniform vec3 tam; uniform float L, Lm, marca, texel, cur; uniform vec2 sinh2; uniform sampler2D mascara; uniform vec4 enc; uniform float verLago;
+uniform sampler2D t, hielo; uniform vec4 geo; uniform vec2 my; uniform vec3 tam; uniform float L, Lm, marca, texel, cur; uniform vec2 sinh2; uniform sampler2D mascara; uniform vec4 enc; uniform float verLago; uniform sampler2D hielo21; uniform vec2 gla;
 // geo: lon0, lon ancho, lat norte, lat alto · my: miller arriba y abajo · tam: ancho, alto, margen · cur: curvatura de los mosaicos Mercator (9 = no es Mercator), que traen la sombra en alfa
 float som(ivec2 i){ return floor(texelFetch(t,i,0).a*255.+.5)/128.; }
 const float PI=3.14159265;
@@ -79,6 +84,9 @@ void main(){
   else { if(hoy<0.&&marca>.5) tie=mix(vec3(.97,.87,.60),vec3(.80,.60,.30),smoothstep(0.,1.,log(1.+max(0.,-h))/9.)); k=mix(mix(mix(tie,vec3(.80,.73,.72),ms.g*.62)*mix(clamp(luz,.45,1.28),1.,ms.g*.35),vec3(.62,.54,.53),ms.b*.75),vec3(.29,.59,.77),ms.r); }
   float a=1.-smoothstep(.3,1.3,abs(hoy)/max(fwidth(hoy),1e-4)); if(abs(L)>.5) k=mix(k,vec3(1.),a*.75*step(abs(hoy),.95)*step(fa*fb,0.));
   a=1.-smoothstep(.2,1.2,abs(agua)/max(fwidth(agua),1e-4)); k=mix(k,vec3(.05,.17,.26),a*.6*step(abs(agua),.95)*step((fa-L)*(fb-L),0.));
+  if(gla.x>.5){ vec3 g2=texture(hielo21,hu).rgb; float q=gla.y<60.8?g2.b:smoothstep(gla.y-1.,gla.y+1.,g2.r*255.), hoyH=agua>=0.?smoothstep(.3,.6,ice):0.;
+    k=mix(k,min(vec3(1.),vec3(.894,.941,.973)*(.5+g2.g*255./256.)),q*.9*(1.-hoyH));
+    k=mix(k,vec3(.28,.51,.68),.65*(1.-smoothstep(.3,1.3,abs(q-.5)/max(fwidth(q),1e-4)))*step(abs(q-.5),.49)); }
   o=vec4(k,1.); }`;
 function inicia() {
   /* Sin GPU real se dibuja con el procesador (cpu.js); ?gl fuerza WebGL para pruebas. */
@@ -86,7 +94,7 @@ function inicia() {
   if (!gl) { cpu = MotorCPU(cv, { YM, cod, met, listo: pide }); return }
   const sh = (t, s) => { const k = gl.createShader(t); gl.shaderSource(k, s); gl.compileShader(k); if (!gl.getShaderParameter(k, gl.COMPILE_STATUS) && !gl.isContextLost()) throw Error(gl.getShaderInfoLog(k)); return k };
   prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
-  for (const n of ['q', 'z', 't', 'hielo', 'geo', 'my', 'tam', 'L', 'Lm', 'marca', 'texel', 'cur', 'sinh2', 'mascara', 'enc', 'verLago']) u[n] = gl.getUniformLocation(prog, n);
+  for (const n of ['q', 'z', 't', 'hielo', 'geo', 'my', 'tam', 'L', 'Lm', 'marca', 'texel', 'cur', 'sinh2', 'mascara', 'enc', 'verLago', 'hielo21', 'gla']) u[n] = gl.getUniformLocation(prog, n);
   gl.bindVertexArray(gl.createVertexArray()); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   texHielo = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texHielo); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array(3));
@@ -177,7 +185,7 @@ function pintaMapa() {
     if (completo && TT.has('0-0-0')) break;
   }
   lista.sort((a, b) => orden(b.t.l) - orden(a.t.l));
-  if (cpu) { if (lista.length) cpu.pinta(lista.reverse(), { cx, cy, esc: esc * D, L, marca: resalta, w: cv.width, h: cv.height, sinG, sinA, det, caja: det && encaja(det).map(v => v * D), sinLago: aguaOSM() }) } else pintaGL(lista);
+  if (cpu) { if (lista.length) cpu.pinta(lista.reverse(), { cx, cy, esc: esc * D, L, marca: resalta, w: cv.width, h: cv.height, sinG, sinA, det, caja: det && encaja(det).map(v => v * D), sinLago: aguaOSM(), glaciar: glaciar() }) } else pintaGL(lista);
   falta.sort((a, b) => orden(a[0]) - orden(b[0]) || a[3] - b[3]);
   for (const [l, x, y] of falta) if (!TT.has(`${l}-${x}-${y}`)) { if (l >= ZF) { if (bajandoF < 6) traeFino(l, x, y) } else if (bajando < 6) trae(l, x, y) }
   /* Memoria: se sueltan los mosaicos menos usados al pasar de ~90 millones de celdas. */
@@ -186,7 +194,7 @@ function pintaMapa() {
 }
 function pintaGL(lista) {
   gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(.07, .25, .4, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  gl.useProgram(prog); gl.uniform1i(u.t, 0); gl.uniform1i(u.hielo, 1); gl.uniform1i(u.mascara, 2); gl.uniform1f(u.verLago, aguaOSM() ? 0 : 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texHielo);
+  gl.useProgram(prog); gl.uniform1i(u.t, 0); gl.uniform1i(u.hielo, 1); gl.uniform1i(u.mascara, 2); gl.uniform1i(u.hielo21, 3); gl.uniform2f(u.gla, glaciar() && h21.tex ? 1 : 0, 60 + 1.5 * (120 + Math.max(-120, L))); if (h21?.tex) { gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h21.tex) } gl.uniform1f(u.verLago, aguaOSM() ? 0 : 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texHielo);
   if (det) { gl.activeTexture(gl.TEXTURE2); if (det.tex) gl.bindTexture(gl.TEXTURE_2D, det.tex); else { if (texMas) gl.deleteTexture(texMas); texMas = det.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texMas); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, det.mk); for (const [p, q] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, p, q) } const [x, y, w, h] = encaja(det); gl.uniform4f(u.enc, -x / w, (H - y) / h, 1 / (w * D), -1 / (h * D)) } else gl.uniform4f(u.enc, 0, 0, 0, 0); gl.activeTexture(gl.TEXTURE0);
   gl.uniform1f(u.L, cod(L)); gl.uniform1f(u.Lm, L); gl.uniform1f(u.marca, resalta ? 1 : 0); gl.uniform2f(u.sinh2, sinG ? 1 : 0, sinA ? 1 : 0);
   const X = v => ((v - cx) * esc) / W * 2, Y = v => -((v - cy) * esc) / H * 2;
@@ -240,6 +248,18 @@ function lee(lon, lat) {
   }
 }
 
+/* ---------- hielos de la última glaciación (PaleoMIST 1.0). R: nivel al que desaparecen; G: sombra; B: cobertura en el máximo ---------- */
+const trae21 = () => pide21 ??= Promise.all(['hielo21', 'espesor21'].map(f => fetch(`m/${f}.webp${VER}`).then(r => { if (!r.ok) throw Error(r.status); return r.blob() }))).then(async ([a, b]) => {
+  const pix = async (b, f) => { const m = await mapaBits(b), w = m.width, h = m.height, c = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d', { willReadFrequently: true }); c.drawImage(m, 0, 0); const d = c.getImageData(0, 0, w, h).data, r = f.map(() => new Uint8Array(w * h)); for (let i = 0; i < w * h; i++) f.forEach((k, j) => r[j][i] = d[4 * i + k]); return { m, w, h, r } };
+  const e = await pix(b, [0]); let x;
+  if (cpu) { x = await cpu.decodifica(await a.arrayBuffer()); cpu.pon21(x); h21 = { w: x.w, h: x.h, r: x.s, b: x.b } } else { x = await pix(a, [0, 2]); h21 = { w: x.w, h: x.h, r: x.r[0], b: x.r[1], tex: textura(x.m, gl.LINEAR) } }
+  h21.e = e; pintaPanel(); pide();
+}).catch(() => { setTimeout(() => { pide21 = null }, 5000) });
+const en = (m, d, lon, lat) => d[Math.min(m.h - 1, Math.max(0, Math.floor((90 - lat) / 180 * m.h))) * m.w + Math.floor(((lon + 180) / 360 % 1 + 1) % 1 * m.w)];
+/* ¿había hielo aquí con este nivel? */
+const helado = (lon, lat) => glaciar() && (L < -119.5 ? en(h21, h21.b, lon, lat) > 127 : en(h21, h21.r, lon, lat) >= 60 + 1.5 * (120 + L));
+const MANTOS = [['Manto Laurentino', -84, 57, 0], ['Manto Fenoescandinavo', 21, 65, 0], ['Manto Patagónico', -73, -47.5, 0], ['Manto Cordillerano', -127, 57, 1.6], ['Manto de Barents y Kara', 48, 76, 1.2], ['Manto Innuitiano', -92, 79, 2], ['Manto Británico-Irlandés', -5, 56.5, 3]];
+
 /* ---------- capa de fronteras, nombres y punto ---------- */
 const ct = $('capa').getContext('2d'); let trazo = null, trazo10 = null;
 const traza = v => { const t = new Path2D(); for (const l of v) for (let i = 0; i < l.length; i += 2) t[i ? 'lineTo' : 'moveTo'](px(l[i]), py(l[i + 1])); return t };
@@ -258,6 +278,7 @@ function pintaCapa() {
   const cabe = (a, b, c, d) => { if (a < 2 || b < 2 || c > W - 2 || d > H - 2) return false; for (const r of oc) if (a < r[2] && c > r[0] && b < r[3] && d > r[1]) return false; oc.push([a, b, c, d]); return true };
   const texto = (s, x, y, col, halo) => { ct.lineWidth = 3; ct.strokeStyle = halo; ct.strokeText(s, x, y); ct.fillStyle = col; ct.fillText(s, x, y) };
   const cada = (lon, fn) => { const x = px(lon); for (let n = k0; n <= k1; n++) fn(X(x + n)) };
+  if (k < 14 && glaciar()) { ct.font = 'italic 600 15px "Barlow Semi Condensed",Barlow,sans-serif'; for (const [n, lo, la, m] of MANTOS) { if (k < m || !helado(lo, la)) continue; const w = ct.measureText(n).width / 2 + 5, y = Y(py(la)); cada(lo, x => { if (cabe(x - w, y - 10, x + w, y + 10)) texto(n, x, y, '#155078', 'rgba(255,255,255,.85)') }) } }
   if (k < 9) { ct.font = '600 15px "Barlow Semi Condensed",Barlow,sans-serif'; const mx = k < 1.1 ? 2 : k < 2 ? 3 : k < 4 ? 4 : 6;
     for (const [n, lo, la, r] of capas.paises) { if (r > mx) break; const w = ct.measureText(n).width / 2 + 5, y = Y(py(la)); cada(lo, x => { if (cabe(x - w, y - 10, x + w, y + 10)) texto(n, x, y, '#1d2b33', 'rgba(255,255,255,.75)') }) } }
   const mr = k < 1.1 ? -1 : k < 1.8 ? 0 : k < 3 ? 1 : k < 5 ? 2 : k < 8 ? 3 : k < 13 ? 4 : k < 22 ? 6 : k < 40 ? 7 : 10;
@@ -301,6 +322,7 @@ function pintaPunto() {
   if (mar) { a = `Fondo marino a ${nf(-z)} m de profundidad`; b = moj ? `Con este nivel: ${nf(Math.max(1, pr))} m bajo el agua` : `Con este nivel: emerge ${nf(Math.max(0, -pr))} m` }
   else { a = d.lago ? 'Lago' : `${nf(z)} m sobre el mar de hoy`; if (!d.lago && z < 0) a = `${nf(-z)} m bajo el mar de hoy, en seco`; b = moj ? (d.lago ? 'Con este nivel: unido al océano' : `Con este nivel: ${nf(Math.max(1, pr))} m bajo el agua`) : `El mar llega al pasar de +${nf(Math.round(f))}\u00a0m` }
   if (!d.roca && !mar && !d.lago && hayHielo(pt.lon, pt.lat)) { const n = hieloG(pt.lon, pt.lat) ? SIN_G : SIN_A; if (L < n) { a = `Hielo a ${nf(z)} m sobre el mar de hoy`; b = `En el mapa desaparece desde +${n}\u00a0m` } }
+  if (helado(pt.lon, pt.lat)) { const e = Math.round(en(h21.e, h21.e.r[0], pt.lon, pt.lat) / 5) * 100; b = (L < -119.5 ? 'Bajo el hielo' : 'Con este nivel, aún bajo el hielo') + (e >= 100 ? `: ${L < -119.5 ? '' : 'en el máximo, '}unos ${nf(e)} m de espesor` : '') }
   if (d.roca) { a = z < 0 ? `Roca a ${nf(-z)} m bajo el mar de hoy` : `Roca a ${nf(z)} m sobre el mar de hoy`; b = `Sin el hielo. ${b}` }
   c.replaceChildren(...[['b', a], ['span', b], ['span', `${gr(pt.lat, 'N', 'S')}, ${gr(pt.lon, 'E', 'O')}`], ['button', '×']].map(([t, s]) => Object.assign(document.createElement(t), { textContent: s })));
   const x = c.lastChild; x.setAttribute('aria-label', 'Cerrar'); x.onclick = () => { pt = null; pide() }; c.hidden = false;
@@ -308,7 +330,7 @@ function pintaPunto() {
   c.style.left = tope(X - 118, 8, Math.max(8, W - 244)) + 'px'; c.style.top = (Y > c.offsetHeight + 80 ? Y - c.offsetHeight - 16 : Math.min(Y + 18, H - c.offsetHeight - 8)) + 'px';
 }
 
-function dibuja() { pend = false; if (!cpu && (!gl || gl.isContextLost())) return; pideDetalle(); pintaMapa(); pintaCapa(); pintaPunto(); pintaFuente() }
+function dibuja() { pend = false; if (!cpu && (!gl || gl.isContextLost())) return; if (con21 && (L < 0 || meta < 0)) trae21(); pideDetalle(); pintaMapa(); pintaCapa(); pintaPunto(); pintaFuente() }
 
 /* ---------- regla de marea: escala que se comprime lejos de cero ---------- */
 const rg = $('regla'), sv = rg.firstChild, S = 8; let rh = 100, rw = 92;
@@ -336,7 +358,7 @@ function pintaPanel() {
   const v = Math.round(L), n = $('nivel'); if (document.activeElement !== n) n.value = (v > 0 ? '+' : v < 0 ? '−' : '') + nf(Math.abs(v)); n.style.width = Math.max(2, n.value.length) + .3 + 'ch';
   document.querySelectorAll('#esc button').forEach((b, i) => b.setAttribute('aria-pressed', ESC[i][0] === (meta ?? v)));
   if (!cifras) return;
-  const c = cod(v), sube = v > 0, baja = v < 0; $('panel').classList.toggle('baja', baja); $('cifras').hidden = $('sl').hidden = !v; $('sp').hidden = !sube;
+  const c = cod(v), sube = v > 0, baja = v < 0; $('panel').classList.toggle('baja', baja); $('cifras').hidden = $('sl').hidden = !v; $('sp').hidden = !sube; $('op21').hidden = !baja;
   if (!v) { $('frase').textContent = 'Así está hoy. Mueve la regla para subir o bajar el agua, o toca el mapa para ver la altura de un lugar.'; return }
   if (sube) {
     const hh = cifras.hielo, i = Math.min(c, cifras.perdida.length - 1), p = (cifras.perdida[i] + (hh && v >= SIN_G ? hh.g.d[i] : 0) + (hh && v >= SIN_A ? hh.a.d[i] : 0)) * 100, g = cifras.afectada[Math.min(c, cifras.afectada.length - 1)] * 1e4;
@@ -347,8 +369,9 @@ function pintaPanel() {
     $('paises').replaceChildren(...top.map(([n, t, a]) => { const d = document.createElement('div'), x = document.createElement('span'), y = document.createElement('b'), i = document.createElement('i'); x.textContent = n; y.textContent = `${corto(a * 1e3)} (${nf(a / t * 100)} %)`; i.style.setProperty('--w', a / mx * 100 + '%'); d.append(x, y, i); return d }));
   } else {
     const p = cifras.ganada[Math.min(-c, cifras.ganada.length - 1)] * 100;
-    $('frase').textContent = `El mar baja ${nf(-v)} m. En color arena, el fondo marino que queda al aire.`;
-    $('c1').textContent = area(p)[0]; $('t1').textContent = `${area(p)[1]} de fondo marino emergen, el ${nf(p / cifras.oceano * 100, p / cifras.oceano < .1 ? 1 : 0)} % del océano`;
+    const hi = con21 && h21 && cifras.hielo21, ai = hi && hi.area[Math.min(120, -v)], bajo = hi ? hi.fondo[Math.min(120, -v)] : 0;
+    $('frase').textContent = `El mar baja ${nf(-v)} m. En color arena, el fondo marino que queda al aire.${!hi ? '' : v <= -120 ? ` En blanco, los hielos en el máximo de la última glaciación: unos ${nf(ai)} millones de km², contra 15 de hoy.` : ` En blanco, el hielo que quedaba cuando el mar estaba a este nivel, durante el deshielo: unos ${nf(ai)} millones de km².`}`;
+    $('c1').textContent = area(p)[0]; $('t1').textContent = `${area(p)[1]} de fondo marino emergen, el ${nf(p / cifras.oceano * 100, p / cifras.oceano < .1 ? 1 : 0)} % del océano${bajo > .01 ? `; ${area(p * bajo).join(' ')} estaban bajo el hielo` : ''}`;
     $('c2').textContent = '+' + nf(p / cifras.tierra * 100, p / cifras.tierra < .1 ? 1 : 0) + ' %'; $('t2').textContent = 'de superficie terrestre respecto de hoy';
   }
   pintaLugares(v, sube);
@@ -357,7 +380,7 @@ function pintaLugares(v, sube) {
   if (!capas) return;
   let l, extra = '';
   if (sube) { const b = porGente.filter(c => c[6] < v); $('hl').textContent = b.length ? 'Grandes ciudades alcanzadas' : 'Ninguna ciudad grande alcanzada'; l = b.slice(0, 7).map(c => [c[0], c[1], c[2], finoOk ? 500 : 60]); if (b.length > 7) extra = `y otras ${nf(b.length - 7)} ciudades del mapa` }
-  else { $('hl').textContent = 'Dónde se nota más'; l = PUENTES }
+  else { $('hl').textContent = 'Dónde se nota más'; l = con21 ? [...HELADOS, ...PUENTES] : PUENTES }
   $('lugares').replaceChildren(...l.map(([n, lo, la, k]) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => ve(lo, la, k); return b }));
   if (extra) $('lugares').append(Object.assign(document.createElement('p'), { id: 'mas', textContent: extra }));
 }
@@ -390,6 +413,7 @@ rg.onpointerdown = e => { rg.setPointerCapture(e.pointerId); const y = e.clientY
 rg.onpointermove = e => { if (dy !== null) fija(deY(tope(e.clientY - rg.getBoundingClientRect().top - dy, 26, rh - 26))) };
 rg.onpointerup = rg.onpointercancel = () => dy = null;
 rg.onkeydown = e => { const p = paso(L), k = { ArrowUp: L + p, ArrowRight: L + p, ArrowDown: L - p, ArrowLeft: L - p, PageUp: L + 10 * p, PageDown: L - 10 * p, Home: 0, End: 66 }[e.key]; if (k !== undefined) { e.preventDefault(); fija(k) } };
+$('h21').onchange = e => { con21 = e.target.checked; refresca(); guarda() };
 $('resalta').onchange = e => { resalta = e.target.checked; pide(); guarda() };
 
 const mp = $('mapa'), dedos = new Map(); let mov = 0, dist = 0;
@@ -431,11 +455,11 @@ function mide() {
 async function arranca(previo) {
   let s = previo; if (!s || s.L === undefined) try { s = JSON.parse(localStorage.getItem('nivel-mar')) } catch { }
   if (matchMedia('(max-width:600px)').matches) cx = px(-75);
-  if (s && Number.isFinite(s.L)) { L = tope(s.L, MIN, MAX); resalta = s.resalta !== false; $('resalta').checked = resalta; if (Number.isFinite(s.cx) && Number.isFinite(s.cy)) { cx = s.cx; cy = s.cy } }
+  if (s && Number.isFinite(s.L)) { L = tope(s.L, MIN, MAX); con21 = s.con21 !== false; $('h21').checked = con21; resalta = s.resalta !== false; $('resalta').checked = resalta; if (Number.isFinite(s.cx) && Number.isFinite(s.cy)) { cx = s.cx; cy = s.cy } }
   inicia();
   const r = mp.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height); esc = escMin() * (s && Number.isFinite(s.k) ? Math.max(1, s.k) : 1);
   const tam = new ResizeObserver(mide); tam.observe(mp); tam.observe(rg); mide();
-  cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { TT.clear(); texMas = null; if (det) det.tex = null; inicia(); hielo(); pide() });
+  cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { TT.clear(); texMas = null; h21 = pide21 = null; if (det) det.tex = null; inicia(); hielo(); pide() });
   hielo(); notaFino();
   const [a, b] = await Promise.all(['capas.json', 'cifras.json'].map(f => fetch(f + VER).then(r => r.json()).catch(() => null)));
   cifras = b;

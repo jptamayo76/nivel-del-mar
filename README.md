@@ -10,6 +10,7 @@ Mapa mundial interactivo para subir o bajar el nivel del mar y ver qué tierra s
 - Al acercarse se carga además un relieve de unos 30 m con la costa de OpenStreetMap, entre 60° S y 80° N.
 - De cerca se ven calles con su nombre, edificios, barrios y ríos con su ancho real, desde OpenStreetMap; al subir el mar se ve qué calles quedan bajo el agua. De lejos, los ríos principales del mundo.
 - El hielo desaparece con el nivel: Groenlandia desde +7 m; la Antártida y los demás glaciares desde +66 m. En Groenlandia y la Antártida se ve la roca que hay debajo, incluida la que queda bajo el mar.
+- Al bajar el mar aparecen los grandes hielos de la última glaciación (unos 41 millones de km² a −120 m, contra 15 de hoy), que retroceden a medida que el nivel vuelve al actual. Se pueden ocultar.
 - Unas 227.000 localidades con buscador.
 - Funciona con WebGL2 y, si el navegador no lo tiene, con un motor propio en CPU.
 
@@ -40,9 +41,17 @@ Para verlo en local: `python3 -m http.server -d docs 8000` y abrir http://localh
 
 El navegador de quien visita el mapa pide datos a OpenFreeMap, AWS y Google Fonts; no se envía nada más que la zona que se está mirando.
 
+### Hielos de la última glaciación
+
+`preparacion/u_hielo21.py` junta los márgenes y espesores regionales de PaleoMIST 1.0 en `docs/m/hielo21.webp` (R: nivel del mar al que desaparece el hielo; G: sombreado de su superficie; B: cobertura en el máximo) y `docs/m/espesor21.webp` (20 m por unidad). `v_cifras21.py` agrega las superficies a `docs/cifras.json`.
+
+El máximo corresponde al paso de hace 20.000 años, el más cercano a los 21.000. Entre −120 m y 0, cada paso de 2.500 años se asocia a un nivel según el volumen de hielo del propio modelo y el margen se interpola entre pasos: es una aproximación, no una cronología.
+
 ## Limitaciones
 
 Es un modelo geométrico con los continentes de hoy. No considera mareas, marejadas, erosión, hundimiento del terreno ni defensas costeras menores que la resolución del relieve. La roca bajo el hielo se muestra a su altura actual: sin ese peso subiría cientos de metros a lo largo de miles de años. Las cifras de superficie y población salen del modelo mundial, con celdas de 1,8 km. No sirve para decidir sobre un terreno en particular.
+
+Los hielos de la última glaciación no incluyen glaciares de montaña como los de los Alpes o el Himalaya, y el relieve bajo ellos es el de hoy, sin el hundimiento que causaba su peso.
 
 ## Fuentes
 
@@ -53,4 +62,5 @@ Es un modelo geométrico con los continentes de hoy. No considera mareas, mareja
 - Línea de costa mundial: GSHHG (Wessel y Smith), LGPL.
 - Países, fronteras, ciudades principales y ríos del mundo: Natural Earth, dominio público.
 - Localidades: GeoNames, CC BY 4.0.
+- Hielos de la última glaciación: [PaleoMIST 1.0](https://doi.org/10.1594/PANGAEA.905800), Gowan y otros (2021), CC BY 4.0, adaptado.
 - Población: GHS-POP, Comisión Europea (JRC), CC BY 4.0.
