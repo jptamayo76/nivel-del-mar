@@ -25,7 +25,7 @@ const PUENTES = [['Beringia', -170, 65, 5], ['Doggerland', 3, 54.5, 9], ['Sondal
 /* Deshielo: desde qué nivel se muestra cada casquete sin hielo. */
 const SIN_G = 7, SIN_A = 66;
 let finoOk = !window.claude, finoBien = 0, finoMal = 0;
-const zmax = () => finoOk ? 256 * 2 ** 12 * 3 : 86400 * 5;
+const zmax = () => finoOk ? 512 * 2 ** 16 : 86400 * 5;
 let L = 66, meta = null, cx = px(-20), cy = .37, esc = 0, resalta = true, pt = null, cifras = null, capas = null, ciudades = [], W = 1, H = 1, D = 1, pend = false;
 const estado = () => ({ L: meta ?? L, cx, cy, k: esc / escMin(), resalta });
 const escMin = () => Math.max(W, H / ALTO);
@@ -41,7 +41,7 @@ void main(){ vec2 a=vec2(gl_VertexID&1,gl_VertexID>>1); p=a; gl_Position=vec4(mi
 const FS = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 in vec2 p; out vec4 o;
-uniform sampler2D t, hielo; uniform vec4 geo; uniform vec2 my; uniform vec3 tam; uniform float L, Lm, marca, texel, cur; uniform vec2 sinh2;
+uniform sampler2D t, hielo; uniform vec4 geo; uniform vec2 my; uniform vec3 tam; uniform float L, Lm, marca, texel, cur; uniform vec2 sinh2; uniform sampler2D mascara; uniform vec4 enc; uniform float verLago;
 // geo: lon0, lon ancho, lat norte, lat alto · my: miller arriba y abajo · tam: ancho, alto, margen · cur: curvatura de los mosaicos Mercator (9 = no es Mercator), que traen la sombra en alfa
 float som(ivec2 i){ return floor(texelFetch(t,i,0).a*255.+.5)/128.; }
 const float PI=3.14159265;
@@ -67,11 +67,14 @@ void main(){
   vec3 mar=rampa(pro,vec3(.60,.83,.87),vec3(.34,.67,.80),vec3(.15,.45,.67),vec3(.07,.29,.50),vec3(.03,.14,.29),vec4(60.,900.,4200.,7500.));
   vec3 tie=rampa(h,vec3(.66,.75,.55),vec3(.83,.81,.62),vec3(.80,.68,.46),vec3(.62,.47,.35),vec3(.95,.94,.93),vec4(350.,1200.,2800.,5600.));
   tie=mix(tie,vec3(.955,.975,.985),smoothstep(.3,.6,ice));
+  lago*=verLago;
+  /* máscara de detalle.js: agua dulce, ciudad y edificios */
+  vec2 mu=gl_FragCoord.xy*enc.zw+enc.xy; vec3 ms=enc.z==0.||any(lessThan(mu,vec2(0.)))||any(greaterThan(mu,vec2(1.)))?vec3(0.):texture(mascara,mu).rgb;
   vec3 k;
   if(agua<0.){ k=mar*mix(1.,clamp(luz,.6,1.35),.55);
-    if(hoy>0.&&marca>.5&&lago<.5) k=mix(vec3(.96,.36,.25),vec3(.60,.10,.16),smoothstep(0.,130.,pro))*mix(1.,clamp(luz,.7,1.3),.5); }
-  else if(lago>.5) k=vec3(.42,.70,.82);
-  else { if(hoy<0.&&marca>.5) tie=mix(vec3(.97,.87,.60),vec3(.80,.60,.30),smoothstep(0.,1.,log(1.+max(0.,-h))/9.)); k=tie*clamp(luz,.45,1.28); }
+    if(hoy>0.&&marca>.5&&lago<.5) k=mix(mix(vec3(.96,.36,.25),vec3(.60,.10,.16),smoothstep(0.,130.,pro))*mix(1.,clamp(luz,.7,1.3),.5)*(1.-.16*ms.g-.2*ms.b),k,ms.r); }
+  else if(lago>.5) k=vec3(.29,.59,.77);
+  else { if(hoy<0.&&marca>.5) tie=mix(vec3(.97,.87,.60),vec3(.80,.60,.30),smoothstep(0.,1.,log(1.+max(0.,-h))/9.)); k=mix(mix(mix(tie,vec3(.80,.73,.72),ms.g*.62)*mix(clamp(luz,.45,1.28),1.,ms.g*.35),vec3(.62,.54,.53),ms.b*.75),vec3(.29,.59,.77),ms.r); }
   float a=1.-smoothstep(.3,1.3,abs(hoy)/max(fwidth(hoy),1e-4)); if(abs(L)>.5) k=mix(k,vec3(1.),a*.75*step(abs(hoy),.95)*step(fa*fb,0.));
   a=1.-smoothstep(.2,1.2,abs(agua)/max(fwidth(agua),1e-4)); k=mix(k,vec3(.05,.17,.26),a*.6*step(abs(agua),.95)*step((fa-L)*(fb-L),0.));
   o=vec4(k,1.); }`;
@@ -81,7 +84,7 @@ function inicia() {
   if (!gl) { cpu = MotorCPU(cv, { YM, cod, met, listo: pide }); return }
   const sh = (t, s) => { const k = gl.createShader(t); gl.shaderSource(k, s); gl.compileShader(k); if (!gl.getShaderParameter(k, gl.COMPILE_STATUS) && !gl.isContextLost()) throw Error(gl.getShaderInfoLog(k)); return k };
   prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
-  for (const n of ['q', 'z', 't', 'hielo', 'geo', 'my', 'tam', 'L', 'Lm', 'marca', 'texel', 'cur', 'sinh2']) u[n] = gl.getUniformLocation(prog, n);
+  for (const n of ['q', 'z', 't', 'hielo', 'geo', 'my', 'tam', 'L', 'Lm', 'marca', 'texel', 'cur', 'sinh2', 'mascara', 'enc', 'verLago']) u[n] = gl.getUniformLocation(prog, n);
   gl.bindVertexArray(gl.createVertexArray()); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   texHielo = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texHielo); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array(3));
@@ -172,7 +175,7 @@ function pintaMapa() {
     if (completo && TT.has('0-0-0')) break;
   }
   lista.sort((a, b) => orden(b.t.l) - orden(a.t.l));
-  if (cpu) { if (lista.length) cpu.pinta(lista.reverse(), { cx, cy, esc: esc * D, L, marca: resalta, w: cv.width, h: cv.height, sinG, sinA }) } else pintaGL(lista);
+  if (cpu) { if (lista.length) cpu.pinta(lista.reverse(), { cx, cy, esc: esc * D, L, marca: resalta, w: cv.width, h: cv.height, sinG, sinA, det, caja: det && encaja(det).map(v => v * D), sinLago: aguaOSM() }) } else pintaGL(lista);
   falta.sort((a, b) => orden(a[0]) - orden(b[0]) || a[3] - b[3]);
   for (const [l, x, y] of falta) if (!TT.has(`${l}-${x}-${y}`)) { if (l >= ZF) { if (bajandoF < 6) traeFino(l, x, y) } else if (bajando < 6) trae(l, x, y) }
   /* Memoria: se sueltan los mosaicos menos usados al pasar de ~90 millones de celdas. */
@@ -181,7 +184,8 @@ function pintaMapa() {
 }
 function pintaGL(lista) {
   gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(.07, .25, .4, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  gl.useProgram(prog); gl.uniform1i(u.t, 0); gl.uniform1i(u.hielo, 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texHielo); gl.activeTexture(gl.TEXTURE0);
+  gl.useProgram(prog); gl.uniform1i(u.t, 0); gl.uniform1i(u.hielo, 1); gl.uniform1i(u.mascara, 2); gl.uniform1f(u.verLago, aguaOSM() ? 0 : 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texHielo);
+  if (det) { gl.activeTexture(gl.TEXTURE2); if (det.tex) gl.bindTexture(gl.TEXTURE_2D, det.tex); else { if (texMas) gl.deleteTexture(texMas); texMas = det.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texMas); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, det.mk); for (const [p, q] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, p, q) } const [x, y, w, h] = encaja(det); gl.uniform4f(u.enc, -x / w, (H - y) / h, 1 / (w * D), -1 / (h * D)) } else gl.uniform4f(u.enc, 0, 0, 0, 0); gl.activeTexture(gl.TEXTURE0);
   gl.uniform1f(u.L, cod(L)); gl.uniform1f(u.Lm, L); gl.uniform1f(u.marca, resalta ? 1 : 0); gl.uniform2f(u.sinh2, sinG ? 1 : 0, sinA ? 1 : 0);
   const X = v => ((v - cx) * esc) / W * 2, Y = v => -((v - cy) * esc) / H * 2;
   for (const { t, xr, c, f } of lista) {
@@ -192,6 +196,32 @@ function pintaGL(lista) {
     gl.uniform2f(u.my, YM - py(la0) * 2 * Math.PI, YM - py(la1) * 2 * Math.PI); gl.uniform3f(u.tam, t.w, t.h, t.l ? 1 : 0); gl.uniform1f(u.texel, metros(t.l));
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
+}
+
+/* ---------- ríos, ciudades y calles (detalle.js): llega una imagen por vista y mientras tanto se estira la anterior ---------- */
+let det = null, texMas = null, obD = null, detK = '', detT = 0, detR = 0, detN = 0;
+const encaja = d => { let a = d.cx - cx; a -= Math.round(a); const f = esc / d.esc; return [a * esc + W / 2 - d.w * f / 2, (d.cy - cy) * esc + H / 2 - d.h * f / 2, d.w * f, d.h * f] };
+/* de cerca, cuando el agua de OpenStreetMap ya cubre la vista, reemplaza a los lagos deducidos del relieve */
+const aguaOSM = () => { if (!det?.ext || det.faltan || nivelMosaico() < ZF) return false; const [x, y, w, h] = encaja(det); return x <= 0 && y <= 0 && x + w >= W && y + h >= H };
+async function creaDetalle() {
+  /* dentro de claude.ai el trabajador solo puede crearse desde un blob y no hay acceso a otros sitios */
+  const u = window.claude ? URL.createObjectURL(new Blob([await fetch('detalle.js').then(r => r.text())], { type: 'text/javascript' })) : 'detalle.js', o = new Worker(u);
+  o.onerror = e => console.warn('detalle', e.message); o.onmessage = ({ data }) => { if (det) { det.mk.close(); det.vi?.close() } det = data; det.n = ++detN; pintaFuente(); pide() };
+  o.postMessage({ base: new URL('.', location.href).href, externo: !window.claude }); return o;
+}
+function pideDetalle() {
+  const k = [cx, cy, esc, W, H, D].join(); if (k === detK) return; clearTimeout(detR);
+  const t = performance.now(), va = () => { detK = [cx, cy, esc, W, H, D].join(); detT = performance.now(); (obD ??= creaDetalle()).then(o => o.postMessage({ cx, cy, esc, w: W, h: H, D })).catch(() => { }) };
+  if (t - detT > 160) va(); else detR = setTimeout(va, 170 - (t - detT));
+}
+/* dice de dónde sale lo que se está viendo */
+let fuente = '';
+function pintaFuente() {
+  const cerca = nivelMosaico() >= ZF, fino = cerca && [...TT.values()].some(t => t.l >= ZF && t.tex && t.uso >= cuadro - 1), s = [];
+  if (det?.ext) s.push('Calles y ríos: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, por <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>'); else s.push('Ríos: Natural Earth');
+  s.push(fino ? 'Relieve de 30 m: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>' : 'Relieve: NOAA');
+  if (det?.falla) s.push('<b>Sin conexión con OpenStreetMap</b>'); else if (det?.faltan || bajandoF) s.push('cargando más detalle…');
+  const h = s.join(' · '); if (h !== fuente) $('fuente').innerHTML = fuente = h;
 }
 
 /* Lee la celda exacta bajo un punto desde la textura más fina que esté cargada. */
@@ -219,6 +249,7 @@ function pintaCapa() {
   ct.setTransform(D, 0, 0, D, 0, 0); ct.clearRect(0, 0, W, H); if (!capas) return;
   const X = x => (x - cx) * esc + W / 2, Y = y => (y - cy) * esc + H / 2, k0 = Math.floor(cx - W / esc / 2), k1 = Math.floor(cx + W / esc / 2), k = esc / 1000;
   for (let n = k0; n <= k1; n++) { ct.setTransform(D * esc, 0, 0, D * esc, D * X(n), D * Y(0)); ct.lineWidth = (k < 12 ? .9 : 1.6) / esc; ct.strokeStyle = k < 12 ? 'rgba(50,38,44,.5)' : 'rgba(60,20,50,.6)'; ct.stroke(k < 12 ? trazo : trazo10 || trazo) }
+  if (det?.vi) { const [x, y, w, h] = encaja(det); ct.setTransform(D, 0, 0, D, 0, 0); ct.drawImage(det.vi, x, y, w, h) }
   if (k >= 10 && !trazo10 && trazo10 !== 0) { trazo10 = 0; fetch('fronteras10.json').then(r => r.json()).then(v => { trazo10 = traza(v); pide() }).catch(() => { }) }
   ct.setTransform(D, 0, 0, D, 0, 0); ct.textAlign = 'center'; ct.textBaseline = 'middle'; ct.lineJoin = 'round';
   const oc = [[0, 0, 320, 68]]; oc.push([W - 68, 0, W, 156]);
@@ -233,6 +264,11 @@ function pintaCapa() {
     cada(c[1], x => { if (x < 0 || x > W) return; const w = ct.measureText(c[0]).width; if (!cabe(x - 6, y - 9, x + 10 + w, y + 9)) return;
       ct.beginPath(); ct.arc(x, y, 3.5, 0, 7); ct.fillStyle = bajo ? '#fff' : '#12212b'; ct.fill(); ct.lineWidth = 1.5; ct.strokeStyle = bajo ? '#7a0f18' : '#fff'; ct.stroke();
       texto(c[0], x + 8, y, bajo ? '#7a0f18' : '#12212b', 'rgba(255,255,255,.85)') }) }
+  /* nombres de ríos, barrios y calles, siguiendo su dirección */
+  const vistos = new Set(), puestos = new Map(), ROT = { rio: ['italic 600 14px Barlow', '#0d4a78'], lago: ['italic 500 13px Barlow', '#0d4a78'], arroyo: ['italic 500 12px Barlow', '#0d4a78'], barrio: ['600 13px "Barlow Semi Condensed",Barlow', '#54424e'], avenida: ['500 12px Barlow', '#43342b'], calle: ['500 11px Barlow', '#43342b'] };
+  const rotulos = agua => { if (!det) return; ct.textAlign = 'center'; for (const o of det.nom) { if ((o.t === 'rio' || o.t === 'lago') !== agua || vistos.has(o.n)) continue; const pu = puestos.get(o.n); const [f, col] = ROT[o.t]; let d = o.x - cx; d -= Math.round(d); const x = d * esc + W / 2, y = Y(o.y); if (x < 0 || y < 0 || x > W || y > H || pu?.some(p => Math.hypot(p[0] - x, p[1] - y) < (agua ? 480 : 240))) continue; ct.font = f + ',sans-serif'; const w = o.m ??= ct.measureText(o.n).width, c = Math.abs(Math.cos(o.a)), s = Math.abs(Math.sin(o.a)), a = w / 2 * c + 7 * s + 2, b = w / 2 * s + 7 * c + 1; if (!cabe(x - a, y - b, x + a, y + b)) continue; pu ? pu.push([x, y]) : puestos.set(o.n, [[x, y]]);
+    ct.save(); ct.translate(x, y); ct.rotate(o.a); texto(o.n, 0, 0, col, agua ? 'rgba(235,246,252,.85)' : 'rgba(255,253,248,.85)'); ct.restore() } ct.textAlign = 'left' };
+  rotulos(true);
   const mp0 = minimo(k);
   if (mp0 < 1 / 0) {
     const x0 = cx - W / esc / 2, x1 = cx + W / esc / 2, n0 = latDe(cy - H / esc / 2), n1 = latDe(cy + H / esc / 2);
@@ -240,10 +276,12 @@ function pintaCapa() {
       const id = `${(bx % 16 + 16) % 16}-${by}`, v = LU.get(id), vu = Math.floor(bx / 16); if (!v) { bloque(id); continue }
       for (const c of v) { if (c[3] < mp0) break; if (c[2] > n0 || c[2] < n1) continue; const x = X(px(c[1]) + vu); if (x < 0 || x > W) continue;
         const y = Y(py(c[2])), bajo = c[4] < L; ct.font = `500 ${c[3] >= 2e4 ? 14 : 13}px Barlow,sans-serif`; const w = c[5] ??= ct.measureText(c[0]).width; if (!cabe(x - 5, y - 8, x + 9 + w, y + 8)) continue;
+        vistos.add(c[0]);
         ct.beginPath(); ct.arc(x, y, 2.5, 0, 7); ct.fillStyle = bajo ? '#fff' : '#12212b'; ct.fill(); ct.lineWidth = 1.2; ct.strokeStyle = bajo ? '#7a0f18' : '#fff'; ct.stroke();
         texto(c[0], x + 7, y, bajo ? '#7a0f18' : '#12212b', 'rgba(255,255,255,.85)') }
     }
   }
+  rotulos(false);
   /* escala gráfica en la latitud del centro */
   const kmpx = 40075 * Math.cos(latDe(cy) * R) / esc; if (k > 3) { const km = [2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1, .5, .2].find(v => v / kmpx < 130) || .2, a = km / kmpx; ct.font = '600 13px Barlow,sans-serif'; ct.lineWidth = 5; ct.strokeStyle = 'rgba(255,255,255,.85)'; const tr = () => { ct.beginPath(); ct.moveTo(14, H - 20); ct.lineTo(14, H - 14); ct.lineTo(14 + a, H - 14); ct.lineTo(14 + a, H - 20); ct.stroke() }; tr(); ct.lineWidth = 2; ct.strokeStyle = '#12212b'; tr(); texto(km < 1 ? `${nf(km * 1000)} m` : `${nf(km)} km`, 18, H - 27, '#12212b', 'rgba(255,255,255,.85)') }
   if (pt) cada(pt.lon, x => { const y = Y(py(pt.lat)); ct.beginPath(); ct.arc(x, y, 8, 0, 7); ct.lineWidth = 4; ct.strokeStyle = '#fff'; ct.stroke(); ct.lineWidth = 2; ct.strokeStyle = '#0b2233'; ct.stroke() });
@@ -268,7 +306,7 @@ function pintaPunto() {
   c.style.left = tope(X - 118, 8, Math.max(8, W - 244)) + 'px'; c.style.top = (Y > c.offsetHeight + 80 ? Y - c.offsetHeight - 16 : Math.min(Y + 18, H - c.offsetHeight - 8)) + 'px';
 }
 
-function dibuja() { pend = false; if (!cpu && (!gl || gl.isContextLost())) return; pintaMapa(); pintaCapa(); pintaPunto() }
+function dibuja() { pend = false; if (!cpu && (!gl || gl.isContextLost())) return; pideDetalle(); pintaMapa(); pintaCapa(); pintaPunto(); pintaFuente() }
 
 /* ---------- regla de marea: escala que se comprime lejos de cero ---------- */
 const rg = $('regla'), sv = rg.firstChild, S = 8; let rh = 100, rw = 92;
@@ -316,7 +354,7 @@ function pintaPanel() {
 function pintaLugares(v, sube) {
   if (!capas) return;
   let l, extra = '';
-  if (sube) { const b = porGente.filter(c => c[6] < v); $('hl').textContent = b.length ? 'Grandes ciudades alcanzadas' : 'Ninguna ciudad grande alcanzada'; l = b.slice(0, 7).map(c => [c[0], c[1], c[2], 60]); if (b.length > 7) extra = `y otras ${nf(b.length - 7)} ciudades del mapa` }
+  if (sube) { const b = porGente.filter(c => c[6] < v); $('hl').textContent = b.length ? 'Grandes ciudades alcanzadas' : 'Ninguna ciudad grande alcanzada'; l = b.slice(0, 7).map(c => [c[0], c[1], c[2], finoOk ? 500 : 60]); if (b.length > 7) extra = `y otras ${nf(b.length - 7)} ciudades del mapa` }
   else { $('hl').textContent = 'Dónde se nota más'; l = PUENTES }
   $('lugares').replaceChildren(...l.map(([n, lo, la, k]) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => ve(lo, la, k); return b }));
   if (extra) $('lugares').append(Object.assign(document.createElement('p'), { id: 'mas', textContent: extra }));
@@ -355,13 +393,13 @@ $('resalta').onchange = e => { resalta = e.target.checked; pide(); guarda() };
 const mp = $('mapa'), dedos = new Map(); let mov = 0, dist = 0;
 const lugar = e => { const r = mp.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] };
 const acerca = (f, x = W / 2, y = H / 2) => { cancelAnimationFrame(animV); const wx = cx + (x - W / 2) / esc, wy = cy + (y - H / 2) / esc; esc = tope(esc * f, escMin(), zmax()); cx = wx - (x - W / 2) / esc; cy = wy - (y - H / 2) / esc; acota(); pide(); guarda() };
-mp.addEventListener('pointerdown', e => { if (e.target.closest('.caja')) return; cancelAnimationFrame(animV); mp.setPointerCapture(e.pointerId); dedos.set(e.pointerId, lugar(e)); if (dedos.size === 1) mov = 0; if (dedos.size === 2) { const [a, b] = [...dedos.values()]; dist = Math.hypot(a[0] - b[0], a[1] - b[1]) } $('res').hidden = true });
+mp.addEventListener('pointerdown', e => { if (e.target.closest('.caja,#fuente')) return; cancelAnimationFrame(animV); mp.setPointerCapture(e.pointerId); dedos.set(e.pointerId, lugar(e)); if (dedos.size === 1) mov = 0; if (dedos.size === 2) { const [a, b] = [...dedos.values()]; dist = Math.hypot(a[0] - b[0], a[1] - b[1]) } $('res').hidden = true });
 mp.addEventListener('pointermove', e => { const a = dedos.get(e.pointerId); if (!a) return; const b = lugar(e), n = dedos.size; mov += Math.hypot(b[0] - a[0], b[1] - a[1]); dedos.set(e.pointerId, b); if (mov > 5) mp.classList.add('mueve');
   cx -= (b[0] - a[0]) / esc / n; cy -= (b[1] - a[1]) / esc / n; if (n === 2) { const [p, q] = [...dedos.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (dist) acerca(d / dist, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); dist = d } acota(); pide() });
 const suelta = e => { if (!dedos.delete(e.pointerId)) return; mp.classList.remove('mueve'); if (e.type === 'pointerup' && mov <= 5 && !dedos.size) { const [x, y] = lugar(e), wy = cy + (y - H / 2) / esc; pt = { lon: lonDe(cx + (x - W / 2) / esc), lat: latDe(wy) }; pide() } guarda() };
 mp.addEventListener('pointerup', suelta); mp.addEventListener('pointercancel', suelta);
-mp.addEventListener('wheel', e => { if (e.target.closest('.caja')) return; e.preventDefault(); const [x, y] = lugar(e); acerca(Math.exp(-tope(e.deltaY * (e.deltaMode ? 20 : 1), -240, 240) * (e.ctrlKey ? .01 : .0022)), x, y) }, { passive: false });
-mp.addEventListener('dblclick', e => { if (e.target.closest('.caja')) return; pt = null; const [x, y] = lugar(e); acerca(2, x, y) });
+mp.addEventListener('wheel', e => { if (e.target.closest('.caja,#fuente')) return; e.preventDefault(); const [x, y] = lugar(e); acerca(Math.exp(-tope(e.deltaY * (e.deltaMode ? 20 : 1), -240, 240) * (e.ctrlKey ? .01 : .0022)), x, y) }, { passive: false });
+mp.addEventListener('dblclick', e => { if (e.target.closest('.caja,#fuente')) return; pt = null; const [x, y] = lugar(e); acerca(2, x, y) });
 $('mas1').onclick = () => acerca(1.7); $('men1').onclick = () => acerca(1 / 1.7); $('todo').onclick = () => vuela(px(-20), .37, 0);
 
 /* buscador */
@@ -371,8 +409,8 @@ const todosLugares = async () => { if (pidiendo) return; pidiendo = true; const 
 const q = $('q'), res = $('res'), ir = i => { const h = hall[i]; if (!h) return; res.hidden = true; q.value = h[0]; q.blur(); pt = h[3] > 10 ? { lon: h[1], lat: h[2] } : null; ve(h[1], h[2], h[3]) };
 function busca() {
   const s = llano(q.value.trim()); if (!capas || !s) { res.hidden = true; return }
-  const p = capas.paises.map(c => [c[0], c[1], c[2], 5, 'país', 1e9]), t = ciudades.map(c => [c[0], c[1], c[2], c[4] > 1e6 ? 45 : 80, '', c[4], c[7]]);
-  if (s.length > 2) { for (const v of LU.values()) for (const c of v) if (llano(c[0]).includes(s)) t.push([c[0], c[1], c[2], finoOk ? 420 : 130, `${nf(c[3])} hab.`, c[3]]); todosLugares() }
+  const p = capas.paises.map(c => [c[0], c[1], c[2], 5, 'país', 1e9]), t = ciudades.map(c => [c[0], c[1], c[2], finoOk ? c[4] > 3e6 ? 700 : c[4] > 5e5 ? 1100 : 1800 : c[4] > 1e6 ? 45 : 80, '', c[4], c[7]]);
+  if (s.length > 2) { for (const v of LU.values()) for (const c of v) if (llano(c[0]).includes(s)) t.push([c[0], c[1], c[2], finoOk ? c[3] > 5e5 ? 1100 : c[3] > 5e4 ? 1800 : 3000 : 130, `${nf(c[3])} hab.`, c[3]]); todosLugares() }
   /* primero lo que empieza igual y, dentro de eso, lo más poblado; c[6] es el nombre original */
   const em = c => llano(c[0]).startsWith(s) || (c[6] && llano(c[6]).startsWith(s)) ? 1 : 0;
   hall = [...p, ...t].filter(c => llano(c[0]).includes(s) || (c[6] && llano(c[6]).includes(s))).sort((a, b) => em(b) - em(a) || b[5] - a[5]).slice(0, 6); sel = 0;
@@ -395,7 +433,7 @@ async function arranca(previo) {
   inicia();
   const r = mp.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height); esc = escMin() * (s && Number.isFinite(s.k) ? Math.max(1, s.k) : 1);
   const tam = new ResizeObserver(mide); tam.observe(mp); tam.observe(rg); mide();
-  cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { TT.clear(); inicia(); hielo(); pide() });
+  cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { TT.clear(); texMas = null; if (det) det.tex = null; inicia(); hielo(); pide() });
   hielo(); notaFino();
   const [a, b] = await Promise.all(['capas.json', 'cifras.json'].map(f => fetch(f).then(r => r.json()).catch(() => null)));
   cifras = b;

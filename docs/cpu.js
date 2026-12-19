@@ -33,7 +33,7 @@ function MotorCPU(lienzo, { YM, cod, met, listo }) {
 
   /* Las cotas se interpolan en escala comprimida para que los acantilados no corran la costa. */
   const gc = v => Math.sign(v) * Math.log1p(Math.abs(v) / 4), G = new Float32Array(4096).map((_, i) => gc(i - 2047.5));
-  let hielo = null, n = 0, gw = 0, gh = 0, fg, zg, sg, hg, img, pix, clave = '', ult = 0, reloj = 0, tintas = '', T;
+  let hielo = null, n = 0, gw = 0, gh = 0, fg, zg, sg, hg, img, pix, mq = null, claveM = '', lz = null, clave = '', ult = 0, reloj = 0, tintas = '', T;
   const reserva = (w, h) => { if (gw === w && gh === h) return; gw = w; gh = h; n = w * h; fg = new Float32Array(n); zg = new Int16Array(n); sg = new Uint8Array(n); hg = new Uint8Array(n); img = new ImageData(w, h); pix = new Uint32Array(img.data.buffer) };
 
   function muestrea(lista, cx, cy, esc, fino, sinG, sinA) {
@@ -75,13 +75,17 @@ function MotorCPU(lienzo, { YM, cod, met, listo }) {
     return t;
   }
   const lim = (a, b) => v => Math.min(b, Math.max(a, v)), sT = new Uint8Array(256).map((_, i) => lim(58, 164)(i)), sA = new Uint8Array(256).map((_, i) => 128 + (lim(77, 173)(i) - 128) * .5);
-  function colorea(L, marca) {
+  function colorea(L, marca, sinLago) {
     const k = `${L}`; if (k !== tintas) { T = tinta(L); tintas = k }
-    const [mar, tie, roj, are] = T, gl = gc(cod(L)), w = gw, otra = Math.abs(L) > .5; let o = 0;
+    const [mar, tie, roj, are] = T, gl = gc(cod(L)), w = gw, otra = Math.abs(L) > .5, kl = sinLago ? 0 : 1; let o = 0;
     for (let j = 0; j < gh; j++) for (let i = 0; i < w; i++, o++) {
-      const f = fg[o], moj = f < gl, hoy = f < 0, lago = sg[o] & 1, c = (zg[o] + 2048) * 3; let r, g, b, s, a = moj ? marca && !hoy && !lago ? roj : mar : marca && hoy ? are : tie;
-      if (!moj && lago) { r = 107; g = 179; b = 209; s = 128 }
+      const f = fg[o], moj = f < gl, hoy = f < 0, lago = sg[o] & kl, c = (zg[o] + 2048) * 3; let r, g, b, s, a = moj ? marca && !hoy && !lago ? roj : mar : marca && hoy ? are : tie;
+      if (!moj && lago) { r = 74; g = 150; b = 196; s = 128 }
       else { r = a[c]; g = a[c + 1]; b = a[c + 2]; s = moj ? sA[sg[o]] : sT[sg[o]]; if (a === tie) { const y = hg[o]; if (y > 76) { const e = y > 153 ? 1 : (y - 76) / 77; r += (244 - r) * e; g += (249 - g) * e; b += (251 - b) * e } } }
+      const m = mq ? mq[o] & 0xffffff : 0;
+      if (m) { const ag = (m & 255) / 255, ur = (m >> 8 & 255) / 255, ed = (m >> 16) / 255;
+        if (moj) { if (a === roj) { const e = 1 - .16 * ur - .2 * ed; r = r * e + (mar[c] - r * e) * ag; g = g * e + (mar[c + 1] - g * e) * ag; b = b * e + (mar[c + 2] - b * e) * ag } }
+        else { let e = ur * .62; r += (204 - r) * e; g += (186 - g) * e; b += (184 - b) * e; s += (128 - s) * ur * .35; e = ed * .75; r += (158 - r) * e; g += (138 - g) * e; b += (135 - b) * e; s += (128 - s) * e; r += (74 - r) * ag; g += (150 - g) * ag; b += (196 - b) * ag; s += (128 - s) * ag } }
       r = r * s >> 7; g = g * s >> 7; b = b * s >> 7;
       if (i && j) { const p = fg[o - 1], q = fg[o - w];
         if (p < gl !== moj || q < gl !== moj) { r = r * .4 + 8; g = g * .4 + 26; b = b * .4 + 40 }
@@ -92,11 +96,13 @@ function MotorCPU(lienzo, { YM, cod, met, listo }) {
 
   return {
     decodifica, pon: h => { hielo = h; clave = '' }, mueve: () => { ult = performance.now() },
-    pinta(lista, { cx, cy, esc, L, marca, w, h, sinG, sinA }) {
+    pinta(lista, { cx, cy, esc, L, marca, w, h, sinG, sinA, det, caja, sinLago }) {
       const vivo = performance.now() - ult < 130, e = vivo ? 2 : 1; clearTimeout(reloj); if (vivo) reloj = setTimeout(listo, 150);
       const k = [cx, cy, esc, w, h, e, sinG, sinA, lista.map(t => t.t.id + t.xr)].join(); reserva(Math.ceil(w / e), Math.ceil(h / e));
       if (k !== clave) { muestrea(lista, cx, cy, esc / e, !vivo, sinG, sinA); clave = k }
-      colorea(L, marca);
+      const km = det ? [caja, gw, gh, det.n].join() : ''; if (km !== claveM) { claveM = km; mq = null;
+        if (det) { if (!lz || lz.canvas.width !== gw || lz.canvas.height !== gh) lz = Object.assign(document.createElement('canvas'), { width: gw, height: gh }).getContext('2d', { alpha: false, willReadFrequently: true }); lz.fillStyle = '#000'; lz.fillRect(0, 0, gw, gh); lz.drawImage(det.mk, ...caja.map(v => v / e)); mq = new Uint32Array(lz.getImageData(0, 0, gw, gh).data.buffer) } }
+      colorea(L, marca, sinLago);
       if (e === 1) ctx.putImageData(img, 0, 0); else { if (aux.width !== gw || aux.height !== gh) { aux.width = gw; aux.height = gh } cAux.putImageData(img, 0, 0); ctx.drawImage(aux, 0, 0, gw * e, gh * e) }
     }
   };
