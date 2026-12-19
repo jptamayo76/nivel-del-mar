@@ -33,6 +33,10 @@ Para verlo en local: `python3 -m http.server -d docs 8000` y abrir http://localh
 - `docs/en.json` trae los nombres en inglés de países, ciudades y ríos que cambian respecto del español, desde Natural Earth (`preparacion/x_ingles.py`). Guarda los países y ciudades por su posición en `docs/capas.json`: si ese archivo cambia, hay que volver a generarlo.
 - Las calles, barrios y ríos de cerca usan el nombre de OpenStreetMap en el idioma elegido y, si no existe, el local.
 
+### Ícono e imagen para compartir
+
+`preparacion/y_ola.py` dibuja la ola como SVG: `docs/favicon.svg` y la escena que se convierte en `docs/ola.jpg` (1200×630), la imagen que muestran WhatsApp y otros al compartir el enlace. `favicon.ico` y `apple-touch-icon.png` salen del mismo ícono.
+
 ### Relieve de 30 m
 
 `docs/fino.js` arma cada mosaico en el navegador, en un worker:
