@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Nivel del mar</title>
-<meta name="claude:search" content="Mapa mundial interactivo para subir o bajar el nivel del mar. Se arrastra una regla de marea vertical, se escribe un valor en metros o se elige un escenario (última glaciación, 2100, sin hielo) y el mapa muestra en rojo la tierra inundada y en arena el fondo marino que emerge. Incluye superficie, población, países y ciudades afectadas, buscador y zoom. Simulador de inundación global, flood map.">
-<meta name="description" content="Mapa mundial interactivo para subir o bajar el nivel del mar y ver qué tierra se inunda o emerge.">
+<meta name="claude:search" content="Mapa mundial interactivo para subir o bajar el nivel del mar. Se arrastra una regla de marea vertical, se escribe un valor en metros o se elige un escenario (última glaciación, 2100, sin hielo) y el mapa muestra en rojo la tierra inundada y en arena el fondo marino que emerge. Incluye superficie, población, países y ciudades afectadas, buscador y zoom. Simulador de inundación global. En español e inglés. Interactive world map to raise or lower the sea level: flooded land, exposed seabed, last ice age, ice-free world, affected countries and cities, flood map. In Spanish and English.">
+<meta name="description" content="Mapa mundial interactivo para subir o bajar el nivel del mar y ver qué tierra se inunda o emerge. Interactive world map to raise or lower the sea level.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
@@ -47,8 +47,13 @@ button{cursor:pointer;min-height:44px;background:none;border:0}
 #fuente a{color:inherit}
 #carga progress{width:100%;height:8px;accent-color:var(--mar)}
 
+:root[lang=es] footer [lang=en],:root[lang=en] footer [lang=es]{display:none}
 aside{border-left:1px solid var(--rule);overflow-y:auto;padding:18px 20px 22px}
-h1{font-size:32px;line-height:1.05;font-weight:700;margin:0 0 10px}
+#titulo{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px}
+h1{font-size:32px;line-height:1.05;font-weight:700;margin:0}
+#idioma{display:flex;flex:none;background:var(--soft);border-radius:6px;overflow:hidden}
+#idioma button{min-width:44px;font-size:15px;font-weight:600}
+#idioma [aria-pressed=true]{background:var(--mar);color:light-dark(#fff,#06202f)}
 h2{font-size:18px;line-height:1.2;font-weight:600;margin:22px 0 8px}
 #mando{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;background:var(--soft);border-radius:6px}
 #mando button{height:72px;font-size:28px}
@@ -82,7 +87,7 @@ footer a{color:inherit}
  body{grid-template:minmax(0,1fr) minmax(0,44%)/68px minmax(0,1fr)}
  aside{grid-column:1/-1;border-left:0;border-top:1px solid var(--rule);padding:12px 16px 20px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 28px;align-items:start}
  .cifras{margin-top:0;border:0;padding-top:4px}
- h1{font-size:26px;margin-bottom:6px}
+ h1{font-size:26px}#titulo{margin-bottom:6px}
  #mando button,#nivel{height:58px}#nivel{font-size:42px}
  #regla text{font-size:13px}
 }
@@ -99,31 +104,31 @@ footer a{color:inherit}
 </style>
 </head>
 <body>
-<div id="regla" role="slider" tabindex="0" aria-label="Nivel del mar respecto de hoy, en metros" aria-orientation="vertical" aria-valuemin="-11000" aria-valuemax="8900" aria-valuenow="0"><svg aria-hidden="true"></svg></div>
+<div id="regla" role="slider" tabindex="0" data-ta="regla" aria-label="Nivel del mar respecto de hoy, en metros" aria-orientation="vertical" aria-valuemin="-11000" aria-valuemax="8900" aria-valuenow="0"><svg aria-hidden="true"></svg></div>
 
-<main id="mapa" aria-label="Mapa mundial">
+<main id="mapa" data-ta="mapa" aria-label="Mapa mundial">
   <canvas id="gl"></canvas><canvas id="capa"></canvas>
   <form class="caja" id="busca" role="search">
-    <input id="q" type="text" placeholder="Buscar ciudad o país" aria-label="Buscar ciudad o país" autocomplete="off">
+    <input id="q" type="text" data-tp="buscar" data-ta="buscar" placeholder="Buscar ciudad o país" aria-label="Buscar ciudad o país" autocomplete="off">
     <ul id="res" hidden></ul>
   </form>
   <div class="caja" id="zoom">
-    <button id="mas1" aria-label="Acercar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-    <button id="men1" aria-label="Alejar"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
-    <button id="todo" aria-label="Ver el mundo completo"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg></button>
+    <button id="mas1" data-ta="acercar" aria-label="Acercar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button id="men1" data-ta="alejar" aria-label="Alejar"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button id="todo" data-ta="mundo" aria-label="Ver el mundo completo"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg></button>
   </div>
   <div class="caja" id="punto" role="status" hidden></div>
   <div id="fuente"></div>
-  <div class="caja" id="carga"><p style="margin:0 0 8px">Cargando el relieve del planeta</p><progress id="barra" max="1" value="0"></progress></div>
+  <div class="caja" id="carga"><p data-t="cargando" style="margin:0 0 8px">Cargando el relieve del planeta</p><progress id="barra" max="1" value="0"></progress></div>
 </main>
 
 <aside id="panel">
   <section>
-    <h1>Nivel del mar</h1>
+    <div id="titulo"><h1 data-t="titulo">Nivel del mar</h1><div id="idioma" role="group" aria-label="Idioma / Language"><button type="button" lang="es" aria-label="Español">ES</button><button type="button" lang="en" aria-label="English">EN</button></div></div>
     <div id="mando">
-      <button id="baja" aria-label="Bajar el nivel">−</button>
-      <label><input id="nivel" type="text" inputmode="text" autocomplete="off" aria-label="Metros respecto de hoy" value="0"> m</label>
-      <button id="sube" aria-label="Subir el nivel">+</button>
+      <button id="baja" data-ta="bajar" aria-label="Bajar el nivel">−</button>
+      <label><input id="nivel" type="text" inputmode="text" autocomplete="off" data-ta="metros" aria-label="Metros respecto de hoy" value="0"> m</label>
+      <button id="sube" data-ta="subir" aria-label="Subir el nivel">+</button>
     </div>
     <p id="frase"></p>
     <ul id="esc"></ul>
@@ -133,22 +138,32 @@ footer a{color:inherit}
     <div class="cifra"><b id="c1"></b><span id="t1"></span></div>
     <div class="cifra"><b id="c2"></b><span id="t2"></span></div>
   </div>
-  <section id="sp"><h2>Países con más gente en zona inundada</h2><div id="paises"></div></section>
+  <section id="sp"><h2 data-t="paises">Países con más gente en zona inundada</h2><div id="paises"></div></section>
   <section id="sl"><h2 id="hl"></h2><div id="lugares"></div></section>
-  <label class="op" id="op21" hidden><input type="checkbox" id="h21" checked> Mostrar los hielos de la última glaciación</label>
-  <label class="op"><input type="checkbox" id="resalta" checked> Resaltar lo que cambia respecto de hoy</label>
+  <label class="op" id="op21" hidden><input type="checkbox" id="h21" checked> <span data-t="hielos">Mostrar los hielos de la última glaciación</span></label>
+  <label class="op"><input type="checkbox" id="resalta" checked> <span data-t="resaltar">Resaltar lo que cambia respecto de hoy</span></label>
   <footer>
+    <div lang="es">
     <p>Cada celda guarda la altura media de 450 m de terreno en costas y tierras bajas, 900 m en el resto, y 1,8 km en zonas polares y mar abierto<span class="fino" hidden>; al acercarse más se carga un relieve de unos 30 m, nivelado con el anterior, cuyo detalle incluye edificios y árboles</span>. Las cifras de superficie y población se calcularon con celdas de 1,8 km. Solo se inunda lo que queda conectado con el océano.</p>
     <p>Desde +7 m Groenlandia se muestra sin hielo, y desde +66 m también la Antártida y los demás glaciares. Se ve la roca a su altura actual: sin el peso del hielo subiría cientos de metros a lo largo de miles de años, y eso no está considerado.</p>
     <p>Al bajar el mar se ven los grandes hielos de la última glaciación, según la reconstrucción PaleoMIST para hace 20.000 años. Entre −120 m y hoy retroceden con el nivel, que se asoció a cada fecha según el volumen de hielo de ese mismo modelo. Los glaciares de montaña (Alpes, Himalaya, Siberia oriental y otros) vienen del inventario GLACIMONTIS, que reúne el mayor avance de cada macizo entre hace 57.000 y 14.000 años: no todos llegaron a su máximo a la vez, y en el Himalaya, el Tíbet y Siberia el trazado es esquemático. Su retroceso es una suposición: se derriten de abajo hacia arriba.</p>
     <p>No considera diques, mareas, erosión ni hundimiento del terreno, así que los cambios de pocos metros son orientativos. Los ríos se dibujan como están hoy: no se calcula cuánto crecerían con el mar más alto.</p>
     <p>Fuentes: relieve y fondo marino y roca bajo el hielo ETOPO 2022 (NOAA), hielos de la última glaciación <a href="https://doi.org/10.1594/PANGAEA.905800">PaleoMIST 1.0</a> (Gowan y otros, 2021, CC BY 4.0) y <a href="https://doi.org/10.5281/zenodo.15600659">GLACIMONTIS</a> (Lima y otros, 2026, CC BY 4.0), población 2025 GHS-POP (Comisión Europea), costas GSHHG, límites, ciudades y ríos Natural Earth, localidades GeoNames (CC BY 4.0).<span class="fino" hidden> Calles, edificios y ríos de cerca: © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a> (ODbL), con mosaicos de <a href="https://openfreemap.org">OpenFreeMap</a> y esquema <a href="https://www.openmaptiles.org/">© OpenMapTiles</a>. Relieve fino: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a> de Mapzen, servido por Amazon. Costa fina: OpenStreetMap.</span></p>
+    </div>
+    <div lang="en">
+    <p>Each cell stores the average height of 450 m of ground on coasts and lowlands, 900 m elsewhere, and 1.8 km in polar areas and open sea<span class="fino" hidden>; when you zoom in further, terrain of about 30 m is loaded, leveled to match the coarser one, and its detail includes buildings and trees</span>. Area and population figures were calculated with 1.8 km cells. Only land that stays connected to the ocean is flooded.</p>
+    <p>From +7 m Greenland is shown without ice, and from +66 m so are Antarctica and all other glaciers. You see the bedrock at its present height: without the weight of the ice it would rise hundreds of meters over thousands of years, and that is not taken into account.</p>
+    <p>When the sea drops you see the great ice sheets of the last ice age, from the PaleoMIST reconstruction for 20,000 years ago. Between −120 m and today they retreat with the level, which was matched to each date using the ice volume of that same model. Mountain glaciers (Alps, Himalaya, eastern Siberia and others) come from the GLACIMONTIS inventory, which gathers the greatest advance of each massif between 57,000 and 14,000 years ago: they did not all peak at the same time, and in the Himalaya, Tibet and Siberia the outlines are schematic. Their retreat is an assumption: they melt from the bottom up.</p>
+    <p>Dikes, tides, erosion and sinking ground are not considered, so changes of a few meters are only a guide. Rivers are drawn as they are today: how much they would swell with a higher sea is not calculated.</p>
+    <p>Sources: terrain, seabed and bedrock under the ice ETOPO 2022 (NOAA), ice of the last ice age <a href="https://doi.org/10.1594/PANGAEA.905800">PaleoMIST 1.0</a> (Gowan et al., 2021, CC BY 4.0) and <a href="https://doi.org/10.5281/zenodo.15600659">GLACIMONTIS</a> (Lima et al., 2026, CC BY 4.0), 2025 population GHS-POP (European Commission), coastlines GSHHG, borders, cities and rivers Natural Earth, towns GeoNames (CC BY 4.0).<span class="fino" hidden> Streets, buildings and rivers up close: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL), with tiles from <a href="https://openfreemap.org">OpenFreeMap</a> and the <a href="https://www.openmaptiles.org/">© OpenMapTiles</a> schema. Fine terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a> by Mapzen, served by Amazon. Fine coastline: OpenStreetMap.</span></p>
+    </div>
   </footer>
   </div>
 </aside>
 
 <!-- al cambiar un .js o .json, subir este número: sin eso el navegador puede usar el guardado -->
-<script src="cpu.js?v=6"></script>
-<script src="mapa.js?v=6"></script>
+<script src="idioma.js?v=7"></script>
+<script src="cpu.js?v=7"></script>
+<script src="mapa.js?v=7"></script>
 </body>
 </html>

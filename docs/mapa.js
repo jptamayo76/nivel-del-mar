@@ -2,7 +2,9 @@
 /* versión de los archivos, tomada de index.html */
 const VER = new URL(document.currentScript?.src || location.href).search.replace(/^(?!\?v=).*/, '');
 const $ = id => document.getElementById(id), MIN = -11000, MAX = 8900;
-const nf = (v, d = 0) => v.toLocaleString('es-CL', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: Math.abs(v) >= 1000 });
+/* textos del idioma elegido (idioma.js) */
+let T = IDIOMA.T;
+const nf = (v, d = 0) => v.toLocaleString(T.loc, { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: Math.abs(v) >= 1000 });
 const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const tope = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -15,15 +17,11 @@ const YM = 1.25 * Math.asinh(Math.tan(.4 * Math.PI)), ALTO = YM / Math.PI, R = M
 const px = lon => (lon + 180) / 360, py = lat => (YM - 1.25 * Math.asinh(Math.tan(.8 * tope(lat, -90, 90) * R))) / (2 * Math.PI);
 const lonDe = x => ((x % 1 + 1) % 1) * 360 - 180, latDe = y => 1.25 * Math.atan(Math.sinh(.8 * (YM - y * 2 * Math.PI))) / R;
 
-const ESC = [
-  [-120, 'Última glaciación, hace unos 21.000 años'],
-  [0, 'Hoy'],
-  [1, 'Escenario de altas emisiones a 2100'],
-  [7, 'Groenlandia sin hielo'],
-  [66, 'Todo el hielo del planeta derretido']];
-const PUENTES = [['Beringia', -170, 65, 5], ['Doggerland', 3, 54.5, 9], ['Sondalandia', 108, 2, 5], ['Sahul', 137, -10, 5], ['Plataforma patagónica', -64, -47, 5], ['Canal de la Mancha', -1.5, 50, 12], ['Estrecho de Bering', -169, 66, 12], ['Golfo Pérsico', 52, 27, 9]];
+/* los nombres de los escenarios y lugares están en idioma.js con la misma clave */
+const ESC = [-120, 0, 1, 7, 66];
+const PUENTES = [['beringia', -170, 65, 5], ['doggerland', 3, 54.5, 9], ['sonda', 108, 2, 5], ['sahul', 137, -10, 5], ['patagonia', -64, -47, 5], ['mancha', -1.5, 50, 12], ['bering', -169, 66, 12], ['persico', 52, 27, 9]];
 
-const HELADOS = [['Hielo de Norteamérica', -92, 57, 2.1], ['Hielo del norte de Europa', 25, 66, 3], ['Hielo de la Patagonia', -71, -46.5, 4.5], ['Glaciares de los Alpes', 10.5, 46.5, 20], ['Glaciares del Himalaya y el Tíbet', 86, 31.5, 11], ['Glaciares del este de Siberia', 150, 63, 4]];
+const HELADOS = [['hNorteamerica', -92, 57, 2.1], ['hEuropa', 25, 66, 3], ['hPatagonia', -71, -46.5, 4.5], ['hAlpes', 10.5, 46.5, 20], ['hHimalaya', 86, 31.5, 11], ['hSiberia', 150, 63, 4]];
 
 /* ---------- estado ---------- */
 /* Deshielo: desde qué nivel se muestra cada casquete sin hielo. */
@@ -96,7 +94,7 @@ void main(){
   o=vec4(k,1.); }`;
 function inicia() {
   /* Sin GPU real se dibuja con el procesador (cpu.js); ?gl fuerza WebGL para pruebas. */
-  gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: true, failIfMajorPerformanceCaveat: location.search !== '?gl' });
+  gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: true, failIfMajorPerformanceCaveat: !/[?&]gl\b/.test(location.search) });
   if (!gl) { cpu = MotorCPU(cv, { YM, cod, met, listo: pide }); return }
   const sh = (t, s) => { const k = gl.createShader(t); gl.shaderSource(k, s); gl.compileShader(k); if (!gl.getShaderParameter(k, gl.COMPILE_STATUS) && !gl.isContextLost()) throw Error(gl.getShaderInfoLog(k)); return k };
   prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
@@ -155,7 +153,7 @@ async function trae(l, x, y) {
     else { const bm = await mapaBits(b); t.w = bm.width; t.h = bm.height; t.tex = textura(bm, gl.NEAREST); bm.close?.() }
     if (l === 0) $('carga').hidden = true;
   } catch (e) {
-    if (l === 0) $('carga').textContent = 'No se pudo cargar el relieve. Recarga la página para reintentar.';
+    if (l === 0) $('carga').replaceChildren(Object.assign(document.createElement('p'), { textContent: T.falla, style: 'margin:0' })), $('carga').firstChild.dataset.t = 'falla';
     else setTimeout(() => { TT.delete(id); pide() }, 4000);
   }
   bajando--; pide();
@@ -230,17 +228,17 @@ async function creaDetalle() {
   o.postMessage({ base: new URL('.', location.href).href, ver: VER, externo: !window.claude }); return o;
 }
 function pideDetalle() {
-  const k = [cx, cy, esc, W, H, D].join(); if (k === detK) return; clearTimeout(detR);
-  const t = performance.now(), va = () => { detK = [cx, cy, esc, W, H, D].join(); detT = performance.now(); (obD ??= creaDetalle()).then(o => o.postMessage({ cx, cy, esc, w: W, h: H, D })).catch(() => { }) };
+  const k = [cx, cy, esc, W, H, D, IDIOMA.id].join(); if (k === detK) return; clearTimeout(detR);
+  const t = performance.now(), va = () => { detK = [cx, cy, esc, W, H, D, IDIOMA.id].join(); detT = performance.now(); (obD ??= creaDetalle()).then(o => o.postMessage({ cx, cy, esc, w: W, h: H, D, ing: ING() })).catch(() => { }) };
   if (t - detT > 160) va(); else detR = setTimeout(va, 170 - (t - detT));
 }
 /* dice de dónde sale lo que se está viendo */
 let fuente = '';
 function pintaFuente() {
   const cerca = nivelMosaico() >= ZF, fino = cerca && [...TT.values()].some(t => t.l >= ZF && t.tex && t.uso >= cuadro - 1), s = [];
-  if (det?.ext) s.push('Calles y ríos: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, por <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>'); else s.push('Ríos: Natural Earth');
-  s.push(fino ? 'Relieve de 30 m: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>' : 'Relieve: NOAA');
-  if (det?.falla) s.push('<b>Sin conexión con OpenStreetMap</b>'); else if (det?.faltan || bajandoF) s.push('cargando más detalle…');
+  if (det?.ext) s.push(T.calles('<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>', '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>')); else s.push(T.rios);
+  s.push(fino ? T.fino('<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>') : T.noaa);
+  if (det?.falla) s.push(`<b>${T.sinRed}</b>`); else if (det?.faltan || bajandoF) s.push(T.mas);
   const h = s.join(' · '); if (h !== fuente) $('fuente').innerHTML = fuente = h;
 }
 
@@ -278,9 +276,9 @@ const enMontana = (lon, lat) => { const m = glaciar() && h21.m; if (!m) return f
 const en = (m, d, lon, lat) => d[Math.min(m.h - 1, Math.max(0, Math.floor((90 - lat) / 180 * m.h))) * m.w + Math.floor(((lon + 180) / 360 % 1 + 1) % 1 * m.w)];
 /* ¿había hielo aquí con este nivel? */
 const helado = (lon, lat) => glaciar() && (L < -119.5 ? en(h21, h21.b, lon, lat) > 127 : en(h21, h21.r, lon, lat) >= 60 + 1.5 * (120 + L));
-const MANTOS = [['Manto Laurentino', -84, 57, 0], ['Manto Fenoescandinavo', 21, 65, 0], ['Manto Patagónico', -73, -47.5, 0], ['Manto Cordillerano', -127, 57, 1.6], ['Manto de Barents y Kara', 48, 76, 1.2], ['Manto Innuitiano', -92, 79, 2], ['Manto Británico-Irlandés', -5, 56.5, 3]];
+const MANTOS = [['laurentino', -84, 57, 0], ['fenoescandinavo', 21, 65, 0], ['patagonico', -73, -47.5, 0], ['cordillerano', -127, 57, 1.6], ['barents', 48, 76, 1.2], ['innuitiano', -92, 79, 2], ['britanico', -5, 56.5, 3]];
 /* nombre, lon, lat, acercamiento mínimo */
-const SIERRAS = [['Glaciares del Himalaya', 85, 28.6, 2], ['Glaciares de los Alpes', 10, 46.7, 3], ['Glaciares de Verjoyansk', 130, 66.5, 1.8], ['Glaciares de Kamchatka', 159, 55.5, 2], ['Glaciares de Koriakia', 172, 61.8, 2.4], ['Glaciares de Chukotka', -177, 67, 3], ['Glaciares de Putorana', 94, 69, 2.4], ['Glaciares del Altái', 88, 49.6, 3], ['Glaciares del Baikal', 112, 56.5, 3], ['Glaciares del Cáucaso', 43.5, 43, 5], ['Glaciares de los Pirineos', .6, 42.6, 6], ['Glaciares de Nueva Zelanda', 170, -43.8, 4], ['Glaciares del Karakórum', 76, 35.8, 5]];
+const SIERRAS = [['himalaya', 85, 28.6, 2], ['alpes', 10, 46.7, 3], ['verjoyansk', 130, 66.5, 1.8], ['kamchatka', 159, 55.5, 2], ['koriakia', 172, 61.8, 2.4], ['chukotka', -177, 67, 3], ['putorana', 94, 69, 2.4], ['altai', 88, 49.6, 3], ['baikal', 112, 56.5, 3], ['caucaso', 43.5, 43, 5], ['pirineos', .6, 42.6, 6], ['zelanda', 170, -43.8, 4], ['karakorum', 76, 35.8, 5]];
 
 /* ---------- capa de fronteras, nombres y punto ---------- */
 const ct = $('capa').getContext('2d'); let trazo = null, trazo10 = null;
@@ -302,7 +300,7 @@ function pintaCapa() {
   const cabe = (a, b, c, d) => { if (a < 2 || b < 2 || c > W - 2 || d > H - 2) return false; for (const r of oc) if (a < r[2] && c > r[0] && b < r[3] && d > r[1]) return false; oc.push([a, b, c, d]); return true };
   const texto = (s, x, y, col, halo) => { ct.lineWidth = 3; ct.strokeStyle = halo; ct.strokeText(s, x, y); ct.fillStyle = col; ct.fillText(s, x, y) };
   const cada = (lon, fn) => { const x = px(lon); for (let n = k0; n <= k1; n++) fn(X(x + n)) };
-  if (k < 40 && glaciar()) { ct.font = 'italic 600 15px "Barlow Semi Condensed",Barlow,sans-serif'; for (const [n, lo, la, m] of [...k < 14 ? MANTOS : [], ...L < -50 ? SIERRAS : []]) { if (k < m || MANTOS.some(q => q[0] === n) && !helado(lo, la)) continue; const w = ct.measureText(n).width / 2 + 5, y = Y(py(la)); cada(lo, x => { if (cabe(x - w, y - 10, x + w, y + 10)) texto(n, x, y, '#155078', 'rgba(255,255,255,.85)') }) } }
+  if (k < 40 && glaciar()) { ct.font = 'italic 600 15px "Barlow Semi Condensed",Barlow,sans-serif'; for (const q of [...k < 14 ? MANTOS : [], ...L < -50 ? SIERRAS : []]) { const [, lo, la, m] = q, n = T.lugar[q[0]]; if (k < m || MANTOS.includes(q) && !helado(lo, la)) continue; const w = ct.measureText(n).width / 2 + 5, y = Y(py(la)); cada(lo, x => { if (cabe(x - w, y - 10, x + w, y + 10)) texto(n, x, y, '#155078', 'rgba(255,255,255,.85)') }) } }
   if (k < 9) { ct.font = '600 15px "Barlow Semi Condensed",Barlow,sans-serif'; const mx = k < 1.1 ? 2 : k < 2 ? 3 : k < 4 ? 4 : 6;
     for (const [n, lo, la, r] of capas.paises) { if (r > mx) break; const w = ct.measureText(n).width / 2 + 5, y = Y(py(la)); cada(lo, x => { if (cabe(x - w, y - 10, x + w, y + 10)) texto(n, x, y, '#1d2b33', 'rgba(255,255,255,.75)') }) } }
   const mr = k < 1.1 ? -1 : k < 1.8 ? 0 : k < 3 ? 1 : k < 5 ? 2 : k < 8 ? 3 : k < 13 ? 4 : k < 22 ? 6 : k < 40 ? 7 : 10;
@@ -343,14 +341,14 @@ function pintaPunto() {
   const d = lee(pt.lon, pt.lat); if (!d) return;
   const z = Math.round(met(d.z)), f = met(d.f), moj = d.f < cod(L), mar = d.f < 0, pr = Math.round(L - z);
   let a, b;
-  if (mar) { a = `Fondo marino a ${nf(-z)} m de profundidad`; b = moj ? `Con este nivel: ${nf(Math.max(1, pr))} m bajo el agua` : `Con este nivel: emerge ${nf(Math.max(0, -pr))} m` }
-  else { a = d.lago ? 'Lago' : `${nf(z)} m sobre el mar de hoy`; if (!d.lago && z < 0) a = `${nf(-z)} m bajo el mar de hoy, en seco`; b = moj ? (d.lago ? 'Con este nivel: unido al océano' : `Con este nivel: ${nf(Math.max(1, pr))} m bajo el agua`) : `El mar llega al pasar de +${nf(Math.round(f))}\u00a0m` }
-  if (!d.roca && !mar && !d.lago && hayHielo(pt.lon, pt.lat)) { const n = hieloG(pt.lon, pt.lat) ? SIN_G : SIN_A; if (L < n) { a = `Hielo a ${nf(z)} m sobre el mar de hoy`; b = `En el mapa desaparece desde +${n}\u00a0m` } }
-  if (enMontana(pt.lon, pt.lat)) b = L < -119.5 ? 'Bajo un glaciar de montaña' : 'Con este nivel, aún bajo un glaciar de montaña';
-  if (helado(pt.lon, pt.lat)) { const e = Math.round(en(h21.e, h21.e.r[0], pt.lon, pt.lat) / 5) * 100; b = (L < -119.5 ? 'Bajo el hielo' : 'Con este nivel, aún bajo el hielo') + (e >= 100 ? `: ${L < -119.5 ? '' : 'en el máximo, '}unos ${nf(e)} m de espesor` : '') }
-  if (d.roca) { a = z < 0 ? `Roca a ${nf(-z)} m bajo el mar de hoy` : `Roca a ${nf(z)} m sobre el mar de hoy`; b = `Sin el hielo. ${b}` }
-  c.replaceChildren(...[['b', a], ['span', b], ['span', `${gr(pt.lat, 'N', 'S')}, ${gr(pt.lon, 'E', 'O')}`], ['button', '×']].map(([t, s]) => Object.assign(document.createElement(t), { textContent: s })));
-  const x = c.lastChild; x.setAttribute('aria-label', 'Cerrar'); x.onclick = () => { pt = null; pide() }; c.hidden = false;
+  if (mar) { a = T.fondo(nf(-z)); b = moj ? T.agua(nf(Math.max(1, pr))) : T.sale(nf(Math.max(0, -pr))) }
+  else { a = d.lago ? T.lago : z < 0 ? T.seco(nf(-z)) : T.sobre(nf(z)); b = moj ? (d.lago ? T.unido : T.agua(nf(Math.max(1, pr)))) : T.llega(nf(Math.round(f))) }
+  if (!d.roca && !mar && !d.lago && hayHielo(pt.lon, pt.lat)) { const n = hieloG(pt.lon, pt.lat) ? SIN_G : SIN_A; if (L < n) { a = T.hielo(nf(z)); b = T.quita(n) } }
+  if (enMontana(pt.lon, pt.lat)) b = T.enMontana(L < -119.5);
+  if (helado(pt.lon, pt.lat)) { const e = Math.round(en(h21.e, h21.e.r[0], pt.lon, pt.lat) / 5) * 100; b = T.enManto(L < -119.5, e >= 100 && nf(e)) }
+  if (d.roca) { a = T.roca(nf(Math.abs(z)), z < 0); b = T.sin(b) }
+  c.replaceChildren(...[['b', a], ['span', b], ['span', `${gr(pt.lat, 'N', 'S')}, ${gr(pt.lon, T.este, T.oeste)}`], ['button', '×']].map(([t, s]) => Object.assign(document.createElement(t), { textContent: s })));
+  const x = c.lastChild; x.setAttribute('aria-label', T.cerrar); x.onclick = () => { pt = null; pide() }; c.hidden = false;
   let dx = px(pt.lon) - cx; dx -= Math.round(dx); const X = dx * esc + W / 2, Y = (py(pt.lat) - cy) * esc + H / 2; if (X < 0 || X > W || Y < 0 || Y > H) { c.hidden = true; return }
   c.style.left = tope(X - 118, 8, Math.max(8, W - 244)) + 'px'; c.style.top = (Y > c.offsetHeight + 80 ? Y - c.offsetHeight - 16 : Math.min(Y + 18, H - c.offsetHeight - 8)) + 'px';
 }
@@ -367,45 +365,45 @@ function pintaRegla() {
   const y = aY(L), an = 14, marcas = [8000, 3000, 1000, 300, 100, 30, 10, 3, 0, -3, -10, -30, -100, -300, -1000, -3000, -10000].filter((m, i, v) => !m || Math.abs(aY(m) - aY(0)) > 17); let s = '';
   s += `<rect x="0" y="${y}" width="${rw}" height="${Math.max(0, rh - y)}" fill="var(--mar)" opacity=".28"/>`;
   for (let i = 0; i < marcas.length - 1; i++) { const a = aY(marcas[i]), b = aY(marcas[i + 1]); s += `<rect x="0" y="${a}" width="${i % 2 ? an : an / 2}" height="${b - a}" fill="${marcas[i] > 0 ? 'var(--roja)' : 'var(--staff)'}"/>` }
-  for (const m of marcas) { const b = aY(m); s += `<path d="M0 ${b}H${an + 5}" stroke="var(--staff)" stroke-width="${m ? 1 : 3}"/>`; if (Math.abs(b - y) > 24) s += `<text x="${rw - 8}" y="${b + 5}" text-anchor="end" fill="currentColor">${m > 0 ? '+' : ''}${m ? nf(m).replace('-', '−') : 'Hoy'}</text>` }
+  for (const m of marcas) { const b = aY(m); s += `<path d="M0 ${b}H${an + 5}" stroke="var(--staff)" stroke-width="${m ? 1 : 3}"/>`; if (Math.abs(b - y) > 24) s += `<text x="${rw - 8}" y="${b + 5}" text-anchor="end" fill="currentColor">${m > 0 ? '+' : ''}${m ? nf(m).replace('-', '−') : T.hoy}</text>` }
   s += `<path d="M${an + 1} ${y}l12-16H${rw}v32H${an + 13}z" fill="var(--mar)"/><text x="${rw - 8}" y="${y + 5}" text-anchor="end" style="fill:light-dark(#fff,#06202f);font-weight:700">${L > 0 ? '+' : ''}${nf(Math.round(L)).replace('-', '−')}</text>`;
-  sv.innerHTML = s; rg.setAttribute('aria-valuenow', Math.round(L)); rg.setAttribute('aria-valuetext', `${Math.round(L)} metros respecto de hoy`);
+  sv.innerHTML = s; rg.setAttribute('aria-valuenow', Math.round(L)); rg.setAttribute('aria-valuetext', T.valor(Math.round(L)));
 }
 
 /* ---------- panel ---------- */
 /* [cifra, unidad] para superficie y personas */
-const area = k => k >= 1e6 ? [nf(k / 1e6, 1), 'millones de km²'] : [nf(Math.round(k / 1000) * 1000), 'km²'];
-const gente = k => k >= 1e6 ? [nf(k / 1e6), 'millones de personas'] : [nf(Math.round(k / 1000) * 1000), 'personas'];
-const corto = k => k >= 1e6 ? nf(k / 1e6, k < 1e7 ? 1 : 0) + ' mill.' : nf(Math.round(k / 1000) * 1000);
+const area = k => k >= 1e6 ? [nf(k / 1e6, 1), T.mkm] : [nf(Math.round(k / 1000) * 1000), 'km²'];
+const gente = k => k >= 1e9 && T.mil ? [nf(k / 1e9, 1), T.mil] : k >= 1e6 ? [nf(k / 1e6), T.mper] : [nf(Math.round(k / 1000) * 1000), T.per];
+const corto = k => k >= 1e6 ? T.mill(nf(k / 1e6, k < 1e7 ? 1 : 0)) : nf(Math.round(k / 1000) * 1000);
 const inter = (n, v, x) => { if (x >= n.at(-1)) return v.at(-1); let i = 0; while (n[i + 1] <= x) i++; return v[i] + (v[i + 1] - v[i]) * (x - n[i]) / (n[i + 1] - n[i]) };
 const ve = (lon, lat, k) => vuela(px(lon), py(lat), k);
 function pintaPanel() {
   const v = Math.round(L), n = $('nivel'); if (document.activeElement !== n) n.value = (v > 0 ? '+' : v < 0 ? '−' : '') + nf(Math.abs(v)); n.style.width = Math.max(2, n.value.length) + .3 + 'ch';
-  document.querySelectorAll('#esc button').forEach((b, i) => b.setAttribute('aria-pressed', ESC[i][0] === (meta ?? v)));
+  document.querySelectorAll('#esc button').forEach((b, i) => b.setAttribute('aria-pressed', ESC[i] === (meta ?? v)));
   if (!cifras) return;
   const c = cod(v), sube = v > 0, baja = v < 0; $('panel').classList.toggle('baja', baja); $('cifras').hidden = $('sl').hidden = !v; $('sp').hidden = !sube; $('op21').hidden = !baja;
-  if (!v) { $('frase').textContent = 'Así está hoy. Mueve la regla para subir o bajar el agua, o toca el mapa para ver la altura de un lugar.'; return }
+  if (!v) { $('frase').textContent = T.asi; return }
   if (sube) {
     const hh = cifras.hielo, i = Math.min(c, cifras.perdida.length - 1), p = (cifras.perdida[i] + (hh && v >= SIN_G ? hh.g.d[i] : 0) + (hh && v >= SIN_A ? hh.a.d[i] : 0)) * 100, g = cifras.afectada[Math.min(c, cifras.afectada.length - 1)] * 1e4;
-    $('frase').textContent = `El mar sube ${nf(v)} m. En rojo, la tierra que queda bajo el agua.${hh && v >= SIN_G ? ` ${v >= SIN_A ? 'Groenlandia y la Antártida se ven' : 'Groenlandia se ve'} sin hielo: otros ${area(hh.g.mar + (v >= SIN_A ? hh.a.mar : 0)).join(' ')} pasan a ser mar, porque su roca ya está bajo el nivel de hoy.` : ''}`;
-    $('c1').textContent = area(p)[0]; $('t1').textContent = `${area(p)[1]} de tierra inundada, el ${nf(p / cifras.tierra * 100, p / cifras.tierra < .1 ? 1 : 0)} % de la actual`;
-    $('c2').textContent = gente(g)[0]; $('t2').textContent = `${gente(g)[1]} viven hoy ahí, el ${nf(g / cifras.gente / 10, g / cifras.gente < 100 ? 1 : 0)} % del mundo`;
+    $('frase').textContent = T.sube(nf(v)) + (hh && v >= SIN_G ? T.sinHielo(v >= SIN_A, area(hh.g.mar + (v >= SIN_A ? hh.a.mar : 0)).join(' ')) : '');
+    $('c1').textContent = area(p)[0]; $('t1').textContent = T.inunda(area(p)[1], T.pc(nf(p / cifras.tierra * 100, p / cifras.tierra < .1 ? 1 : 0)));
+    $('c2').textContent = gente(g)[0]; $('t2').textContent = T.viven(gente(g)[1], T.pc(nf(g / cifras.gente / 10, g / cifras.gente < 100 ? 1 : 0)));
     const top = cifras.paises.map(q => [q[0], q[1], inter(cifras.niveles, q[2], c)]).sort((a, b) => b[2] - a[2]).slice(0, 5), mx = top[0][2] || 1;
-    $('paises').replaceChildren(...top.map(([n, t, a]) => { const d = document.createElement('div'), x = document.createElement('span'), y = document.createElement('b'), i = document.createElement('i'); x.textContent = n; y.textContent = `${corto(a * 1e3)} (${nf(a / t * 100)} %)`; i.style.setProperty('--w', a / mx * 100 + '%'); d.append(x, y, i); return d }));
+    $('paises').replaceChildren(...top.map(([n, t, a]) => { const d = document.createElement('div'), x = document.createElement('span'), y = document.createElement('b'), i = document.createElement('i'); x.textContent = ING() && nomEn?.cifras[n] || n; y.textContent = `${corto(a * 1e3)} (${T.pc(nf(a / t * 100))})`; i.style.setProperty('--w', a / mx * 100 + '%'); d.append(x, y, i); return d }));
   } else {
     const p = cifras.ganada[Math.min(-c, cifras.ganada.length - 1)] * 100;
     const hi = con21 && h21 && cifras.hielo21, ai = hi && hi.area[Math.min(120, -v)], bajo = hi ? hi.fondo[Math.min(120, -v)] : 0;
-    $('frase').textContent = `El mar baja ${nf(-v)} m. En color arena, el fondo marino que queda al aire.${!hi ? '' : v <= -120 ? ` En blanco, los hielos en el máximo de la última glaciación: unos ${nf(ai)} millones de km², contra 15 de hoy.` : ` En blanco, el hielo que quedaba cuando el mar estaba a este nivel, durante el deshielo: unos ${nf(ai)} millones de km².`}`;
-    $('c1').textContent = area(p)[0]; $('t1').textContent = `${area(p)[1]} de fondo marino emergen, el ${nf(p / cifras.oceano * 100, p / cifras.oceano < .1 ? 1 : 0)} % del océano${bajo > .01 ? `; ${area(p * bajo).join(' ')} estaban bajo el hielo` : ''}`;
-    $('c2').textContent = '+' + nf(p / cifras.tierra * 100, p / cifras.tierra < .1 ? 1 : 0) + ' %'; $('t2').textContent = 'de superficie terrestre respecto de hoy';
+    $('frase').textContent = T.baja(nf(-v)) + (!hi ? '' : v <= -120 ? T.maximo(nf(ai)) : T.deshielo(nf(ai)));
+    $('c1').textContent = area(p)[0]; $('t1').textContent = T.emerge(area(p)[1], T.pc(nf(p / cifras.oceano * 100, p / cifras.oceano < .1 ? 1 : 0))) + (bajo > .01 ? T.bajoHielo(area(p * bajo).join(' ')) : '');
+    $('c2').textContent = '+' + T.pc(nf(p / cifras.tierra * 100, p / cifras.tierra < .1 ? 1 : 0)); $('t2').textContent = T.masTierra;
   }
   pintaLugares(v, sube);
 }
 function pintaLugares(v, sube) {
   if (!capas) return;
   let l, extra = '';
-  if (sube) { const b = porGente.filter(c => c[6] < v); $('hl').textContent = b.length ? 'Grandes ciudades alcanzadas' : 'Ninguna ciudad grande alcanzada'; l = b.slice(0, 7).map(c => [c[0], c[1], c[2], finoOk ? 500 : 60]); if (b.length > 7) extra = `y otras ${nf(b.length - 7)} ciudades del mapa` }
-  else { $('hl').textContent = 'Dónde se nota más'; l = con21 ? [...HELADOS, ...PUENTES] : PUENTES }
+  if (sube) { const b = porGente.filter(c => c[6] < v); $('hl').textContent = b.length ? T.ciudades : T.ninguna; l = b.slice(0, 7).map(c => [c[0], c[1], c[2], finoOk ? 500 : 60]); if (b.length > 7) extra = T.otras(nf(b.length - 7)) }
+  else { $('hl').textContent = T.nota; l = (con21 ? [...HELADOS, ...PUENTES] : PUENTES).map(([n, ...q]) => [T.lugar[n], ...q]) }
   $('lugares').replaceChildren(...l.map(([n, lo, la, k]) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => ve(lo, la, k); return b }));
   if (extra) $('lugares').append(Object.assign(document.createElement('p'), { id: 'mas', textContent: extra }));
 }
@@ -426,12 +424,14 @@ function vuela(x, y, k) {
 }
 
 /* ---------- controles ---------- */
-$('esc').innerHTML = ESC.map(([v, t]) => `<li><button type="button"><b>${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} m</b><span>${t}</span></button></li>`).join('');
-document.querySelectorAll('#esc button').forEach((b, i) => b.onclick = () => anima(ESC[i][0]));
+$('esc').innerHTML = ESC.map(v => `<li><button type="button"><b>${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} m</b><span></span></button></li>`).join('');
+const escenarios = () => document.querySelectorAll('#esc span').forEach((e, i) => e.textContent = T.esc[ESC[i]]); escenarios();
+document.querySelectorAll('#esc button').forEach((b, i) => b.onclick = () => anima(ESC[i]));
 const repite = (b, s) => { let t; const fin = () => clearTimeout(t); b.onclick = e => { if (!e.detail) fija(L + s * paso(L)) };
   b.onpointerdown = e => { if (e.button) return; let n = 0; const f = () => { const p = Math.abs(L) === 100 && s * L < 0 ? 1 : paso(L); fija(L + s * p); t = setTimeout(f, n++ ? 70 : 420) }; f() }; b.onpointerup = b.onpointerleave = b.onpointercancel = fin };
 repite($('sube'), 1); repite($('baja'), -1);
-const num = $('nivel'), lee1 = () => { const v = parseFloat(num.value.replace(/[−–]/g, '-').replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.')); if (isFinite(v)) { cancelAnimationFrame(animN); meta = null; L = tope(Math.round(v), MIN, MAX); guarda() } refresca() };
+/* 1.234,5 en español y 1,234.5 en inglés */
+const num = $('nivel'), lee1 = () => { const s = num.value.replace(/[−–]/g, '-').replace(/[^\d,.-]/g, ''), v = parseFloat(ING() ? s.replace(/,/g, '') : s.replace(/\.(?=\d{3}\b)/g, '').replace(',', '.')); if (isFinite(v)) { cancelAnimationFrame(animN); meta = null; L = tope(Math.round(v), MIN, MAX); guarda() } refresca() };
 num.onfocus = () => num.select(); num.onblur = lee1; num.onkeydown = e => { if (e.key === 'Enter') num.blur(); else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); fija(L + (e.key === 'ArrowUp' ? 1 : -1) * paso(L)); num.value = L } };
 let dy = null;
 rg.onpointerdown = e => { rg.setPointerCapture(e.pointerId); const y = e.clientY - rg.getBoundingClientRect().top, a = aY(L); dy = Math.abs(y - a) < 22 ? y - a : 0; fija(deY(y - dy)) };
@@ -457,19 +457,33 @@ $('mas1').onclick = () => acerca(1.7); $('men1').onclick = () => acerca(1 / 1.7)
 const llano = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); let hall = [], sel = 0;
 let pidiendo = false, completos = false;
 const todosLugares = async () => { if (pidiendo) return; pidiendo = true; const c = [...bloques, ...sueltos].filter(b => !LU.has(b)); await Promise.all([0, 1, 2, 3, 4, 5].map(async () => { while (c.length) await bloque(c.pop()) })); completos = true; if (document.activeElement === q && q.value) busca() };
+/* todos los nombres de un lugar: se puede buscar en cualquiera de los dos idiomas */
+const nombres = c => [c[0], c.es, c.en, c[7]].filter(Boolean);
 const q = $('q'), res = $('res'), ir = i => { const h = hall[i]; if (!h) return; res.hidden = true; q.value = h[0]; q.blur(); pt = h[3] > 10 ? { lon: h[1], lat: h[2] } : null; ve(h[1], h[2], h[3]) };
 function busca() {
   const s = llano(q.value.trim()); if (!capas || !s) { res.hidden = true; return }
-  const p = capas.paises.map(c => [c[0], c[1], c[2], 5, 'país', 1e9]), t = ciudades.map(c => [c[0], c[1], c[2], finoOk ? c[4] > 3e6 ? 700 : c[4] > 5e5 ? 1100 : 1800 : c[4] > 1e6 ? 45 : 80, '', c[4], c[7]]);
-  if (s.length > 2) { for (const v of LU.values()) for (const c of v) if (llano(c[0]).includes(s)) t.push([c[0], c[1], c[2], finoOk ? c[3] > 5e5 ? 1100 : c[3] > 5e4 ? 1800 : 3000 : 130, `${nf(c[3])} hab.`, c[3]]); todosLugares() }
-  /* primero lo que empieza igual y, dentro de eso, lo más poblado; c[6] es el nombre original */
-  const em = c => llano(c[0]).startsWith(s) || (c[6] && llano(c[6]).startsWith(s)) ? 1 : 0;
-  hall = [...p, ...t].filter(c => llano(c[0]).includes(s) || (c[6] && llano(c[6]).includes(s))).sort((a, b) => em(b) - em(a) || b[5] - a[5]).slice(0, 6); sel = 0;
-  res.replaceChildren(...(hall.length ? hall.map((h, i) => { const l = document.createElement('li'), b = document.createElement('button'); b.type = 'button'; b.textContent = h[0] + (h[4] ? ` (${h[4]})` : ''); b.setAttribute('aria-selected', i === sel); b.onclick = () => ir(i); l.append(b); return l }) : [Object.assign(document.createElement('li'), { textContent: s.length > 2 && !completos ? 'Buscando en todas las localidades…' : 'Sin resultados', style: 'padding:8px 14px' })])); res.hidden = false;
+  const p = capas.paises.map(c => [c[0], c[1], c[2], 5, T.pais, 1e9, nombres(c)]), t = ciudades.map(c => [c[0], c[1], c[2], finoOk ? c[4] > 3e6 ? 700 : c[4] > 5e5 ? 1100 : 1800 : c[4] > 1e6 ? 45 : 80, '', c[4], nombres(c)]);
+  if (s.length > 2) { for (const v of LU.values()) for (const c of v) if (llano(c[0]).includes(s)) t.push([c[0], c[1], c[2], finoOk ? c[3] > 5e5 ? 1100 : c[3] > 5e4 ? 1800 : 3000 : 130, T.hab(nf(c[3])), c[3]]); todosLugares() }
+  /* primero lo que empieza igual y, dentro de eso, lo más poblado; c[6] son sus otros nombres */
+  const algun = (c, fn) => (c[6] || [c[0]]).some(n => fn(llano(n))), em = c => algun(c, n => n.startsWith(s)) ? 1 : 0;
+  hall = [...p, ...t].filter(c => algun(c, n => n.includes(s))).sort((a, b) => em(b) - em(a) || b[5] - a[5]).slice(0, 6); sel = 0;
+  res.replaceChildren(...(hall.length ? hall.map((h, i) => { const l = document.createElement('li'), b = document.createElement('button'); b.type = 'button'; b.textContent = h[0] + (h[4] ? ` (${h[4]})` : ''); b.setAttribute('aria-selected', i === sel); b.onclick = () => ir(i); l.append(b); return l }) : [Object.assign(document.createElement('li'), { textContent: s.length > 2 && !completos ? T.buscando : T.nada, style: 'padding:8px 14px' })])); res.hidden = false;
 }
-q.oninput = busca; q.onfocus = () => { q.select(); busca() };
+q.oninput = busca; q.onfocus = () => { q.select(); busca(); traeEn().then(() => { if (document.activeElement === q) busca() }) };
 q.onkeydown = e => { if (e.key === 'Escape') res.hidden = true; if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; e.preventDefault(); sel = tope(sel + (e.key === 'ArrowDown' ? 1 : -1), 0, hall.length - 1); res.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-selected', i === sel)) };
 $('busca').onsubmit = e => { e.preventDefault(); if (!res.hidden) ir(sel) };
+
+/* ---------- idioma ---------- */
+let nomEn = null, pideEn = null;
+const ING = () => IDIOMA.id === 'en';
+const traeEn = () => pideEn ??= fetch('en.json' + VER).then(r => { if (!r.ok) throw Error(r.status); return r.json() }).then(v => { nomEn = v; rebautiza() }).catch(() => { pideEn = null });
+/* deja en c[0] el nombre que se muestra; en.json solo trae los que cambian */
+function rebautiza() { if (capas) for (const [l, e] of [[capas.paises, nomEn?.paises], [ciudades, nomEn?.ciudades]]) l.forEach((c, i) => { c.es ??= c[0]; c.en = e?.[i]; c[0] = ING() && c.en || c.es }) }
+async function cambiaIdioma(id) {
+  if (!IDIOMA.elige(id)) return; T = IDIOMA.T; fuente = ''; res.hidden = true; if (!res.contains(document.activeElement) && document.activeElement !== q) q.value = '';
+  escenarios(); rebautiza(); refresca(); if (ING()) { await traeEn(); refresca() }
+}
+document.querySelectorAll('#idioma button').forEach(b => b.onclick = () => cambiaIdioma(b.lang));
 
 /* ---------- arranque ---------- */
 function mide() {
@@ -486,10 +500,11 @@ async function arranca(previo) {
   const tam = new ResizeObserver(mide); tam.observe(mp); tam.observe(rg); mide();
   cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { TT.clear(); texMas = null; h21 = pide21 = null; if (det) det.tex = null; inicia(); hielo(); pide() });
   hielo(); notaFino();
+  if (ING()) traeEn();
   const [a, b] = await Promise.all(['capas.json', 'cifras.json'].map(f => fetch(f + VER).then(r => r.json()).catch(() => null)));
   cifras = b;
   if (a) { trazo = traza(a.fronteras); finos = new Set(a.finos); hielos = new Set(a.hielos); bloques = new Set(a.bloques); sueltos = new Set(a.sueltos); capas = a; ciudades = a.ciudades; porGente = [...ciudades].filter(c => c[4] >= 1e5).sort((x, y) => y[4] - x[4]) }
-  refresca(); for (const f of ['500 14px Barlow', '600 15px "Barlow Semi Condensed"']) document.fonts?.load(f, 'áñ').then(pide, () => { });
+  if (ING()) await traeEn(); rebautiza(); refresca(); for (const f of ['500 14px Barlow', '600 15px "Barlow Semi Condensed"']) document.fonts?.load(f, 'áñ').then(pide, () => { });
 }
 const hielo = () => fetch('m/hielo.webp').then(r => r.blob()).then(async b => { if (cpu) { const h = await cpu.decodifica(await b.arrayBuffer()); cpu.pon(h); masHielo = { w: h.w, h: h.h, o: h.s, g: h.g } }
   else { const m = await mapaBits(b), w = m.width >> 1, h = m.height >> 1, c = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d', { willReadFrequently: true }); c.drawImage(m, 0, 0, w, h); const p = c.getImageData(0, 0, w, h).data, o = new Uint8Array(w * h), g = new Uint8Array(w * h); for (let i = 0; i < o.length; i++) { o[i] = p[4 * i]; g[i] = p[4 * i + 1] } masHielo = { w, h, o, g }; texHielo = textura(m, gl.LINEAR) } pide() }).catch(() => { });

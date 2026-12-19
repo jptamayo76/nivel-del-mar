@@ -7,7 +7,7 @@ const miller = lat => (YM - 1.25 * Math.asinh(Math.tan(.8 * lat * R))) / (2 * Ma
 const latDe = y => 1.25 * Math.atan(Math.sinh(.8 * (YM - y * 2 * Math.PI))) / R, merc = lat => (1 - Math.asinh(Math.tan(tope(lat, -85, 85) * R)) / Math.PI) / 2, latM = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) / R;
 /* valor según el acercamiento: pares [zoom, valor] */
 const curva = (z, ...p) => { if (z <= p[0][0]) return p[0][1]; for (let i = 1; i < p.length; i++) if (z <= p[i][0]) { const [a, u] = p[i - 1], [b, v] = p[i]; return u * (v / u) ** ((z - a) / (b - a)) } return p.at(-1)[1] };
-let base = '', ver = '', externo = true, vista = null, reloj = 0, plantilla = null, mal = 0, bien = 0, bajando = 0, RIOS = null;
+let base = '', ver = '', externo = true, vista = null, ing = false, EN = null, reloj = 0, plantilla = null, mal = 0, bien = 0, bajando = 0, RIOS = null;
 
 /* ---------- ríos del mundo ---------- */
 const traeRios = () => RIOS ??= fetch(base + 'rios.json' + ver).then(r => r.json()).then(v => {
@@ -46,8 +46,8 @@ function tablaY(z, y) {
   const f = v => { const u = tope(v + 512, 0, 5119.99), i = Math.floor(u); return a[i] + (a[i + 1] - a[i]) * (u - i) }; f.y0 = y0; filasY.set(id, f); return f;
 }
 const CIUDAD = new Set(['residential', 'suburb', 'quarter', 'neighbourhood', 'commercial', 'retail', 'industrial']), VIA = { motorway: 0, trunk: 0, primary: 1, secondary: 1, tertiary: 2, minor: 3, busway: 3, service: 4, track: 4, path: 5, rail: 6, transit: 6, runway: 7 };
-/* nombre en español o, si no hay, el local escrito con letras latinas */
-const latino = s => s && /\p{Script=Latin}/u.test(s) ? s : '', nombre = p => p['name:es'] || latino(p.name) || latino(p['name:latin']) || latino(p.name_en) || '';
+/* [nombre en español, en inglés] o, si no hay, el local escrito con letras latinas */
+const latino = s => s && /\p{Script=Latin}/u.test(s) ? s : '', nombre = p => { const l = latino(p.name) || latino(p['name:latin']), e = latino(p['name:en']) || latino(p.name_en), es = p['name:es'] || l || e; return es ? [es, e || l || es] : null };
 function lee(b, z, y) {
   const Y = tablaY(z, y), t = { agua: new Path2D(), rio: [new Path2D(), new Path2D(), new Path2D()], urb: new Path2D(), edif: new Path2D(), vias: [], nom: [], y0: Y.y0 }, r = lector(b);
   const enAgua = []; const traza = (c, ls) => { for (const l of ls) { c.moveTo(l[0], l[1]); for (let i = 2; i < l.length; i += 2) c.lineTo(l[i], l[i + 1]) } }, nombra = (c, n, ls) => { for (const q of ls) t.nom.push({ c, n, q }) };
@@ -113,7 +113,7 @@ function pinta(v) {
       for (let n = Math.floor(X0); n <= Math.floor(X1); n++) for (const l of V.lin) { if (l.r > mr) break; if (l.x1 + n < X0 || l.x0 + n > X1 || l.y1 < Y0 || l.y0 > Y1) continue; const q = l.q, s = .6 / e; let a = q[0], b = q[1]; c.beginPath(); c.moveTo((a + n - X0) * e, (b - Y0) * e);
         for (let i = 2; i < q.length; i += 2) if (i === q.length - 2 || Math.abs(q[i] - a) + Math.abs(q[i + 1] - b) > s) { a = q[i]; b = q[i + 1]; c.lineTo((a + n - X0) * e, (b - Y0) * e) }
         c.strokeStyle = '#f00'; c.lineWidth = Math.max(minimo, l.w * g) * D; c.stroke() }
-      const mn = zc < 1.7 ? 1 : mr - 1; for (let n = Math.floor(X0); n <= Math.floor(X1); n++) for (const l of V.nom) { if (l.r > mn) break; if (l.x1 + n < X0 || l.x0 + n > X1 || l.y1 < Y0 || l.y0 > Y1) continue; const q = new Float64Array(l.q.length); for (let i = 0; i < q.length; i += 2) { q[i] = px(l.q[i] + n); q[i + 1] = py(l.q[i + 1]) } rotula('rio', l.n, q, l.r) }
+      const mn = zc < 1.7 ? 1 : mr - 1; for (let n = Math.floor(X0); n <= Math.floor(X1); n++) for (const l of V.nom) { if (l.r > mn) break; if (l.x1 + n < X0 || l.x0 + n > X1 || l.y1 < Y0 || l.y0 > Y1) continue; const q = new Float64Array(l.q.length); for (let i = 0; i < q.length; i += 2) { q[i] = px(l.q[i] + n); q[i + 1] = py(l.q[i + 1]) } rotula('rio', ing && EN?.v?.[l.n] || l.n, q, l.r) }
     }
   }
   function rotula(t, n, q, p) {
@@ -135,9 +135,9 @@ function pinta(v) {
       for (const o of lista) if (o.t.d.vias[j]) con(k, o, (d, u) => { k.lineWidth = (a + (borde ? a < 2 ? .9 : 1.5 : 0)) * u; k.stroke(d.vias[j]) });
     }
     const ver = { rio: 5, lago: 9, arroyo: 12.5, barrio: 11.3, avenida: 13, calle: 14.2 }, pr = { rio: 1, lago: 1, barrio: 2, avenida: 3, arroyo: 4, calle: 5 };
-    for (const t of ['rio', 'lago', 'barrio', 'avenida', 'arroyo', 'calle']) if (zc >= ver[t]) for (const o of lista) { const n = 2 ** o.z, d = o.t.d, f = esc / n / 4096, ax = px(o.x / n + o.vx), ay = py(d.y0); for (const { c, n: s, q } of d.nom) { if (c !== t) continue; const r = new Float64Array(q.length); for (let i = 0; i < r.length; i += 2) { r[i] = ax + q[i] * f; r[i + 1] = ay + q[i + 1] * f } rotula(t, s, r, pr[t]); if (nom.length > 400) break } }
+    for (const t of ['rio', 'lago', 'barrio', 'avenida', 'arroyo', 'calle']) if (zc >= ver[t]) for (const o of lista) { const n = 2 ** o.z, d = o.t.d, f = esc / n / 4096, ax = px(o.x / n + o.vx), ay = py(d.y0); for (const { c, n: s, q } of d.nom) { if (c !== t) continue; const r = new Float64Array(q.length); for (let i = 0; i < r.length; i += 2) { r[i] = ax + q[i] * f; r[i + 1] = ay + q[i + 1] * f } rotula(t, s[+ing], r, pr[t]); if (nom.length > 400) break } }
   }
   const a = mk.transferToImageBitmap(), b = vi?.transferToImageBitmap() || null;
   postMessage({ cx, cy, esc, w, h, mk: a, vi: b, nom: nom.map(({ t, n, x, y, a }) => ({ t, n, x, y, a })), ext: usaExt && usados > 0, quiere: usaExt, faltan: usaExt ? faltan : 0, falla: usaExt && mal > 2 && !usados }, b ? [a, b] : [a]);
 }
-onmessage = ({ data: d }) => { if (d.base) { base = d.base; ver = d.ver; externo = d.externo; return } vista = d; programa() };
+onmessage = ({ data: d }) => { if (d.base) { base = d.base; ver = d.ver; externo = d.externo; return } vista = d; ing = d.ing; if (ing) EN ??= fetch(base + 'en.json' + ver).then(r => r.json()).then(v => { EN.v = v.rios; programa() }).catch(() => { EN = null }); programa() };

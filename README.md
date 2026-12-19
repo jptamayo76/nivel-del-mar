@@ -4,6 +4,8 @@ Mapa mundial interactivo para subir o bajar el nivel del mar y ver qué tierra s
 
 **Abrir el mapa: https://jptamayo76.github.io/nivel-del-mar/**
 
+*Interactive world map to raise or lower the sea level. The app is available in Spanish and English: [open it in English](https://jptamayo76.github.io/nivel-del-mar/?lang=en).*
+
 - Nivel ajustable entre −11.000 y +8.900 m, con escenarios listos (última glaciación, 2100, Groenlandia sin hielo, todo el hielo derretido).
 - La inundación avanza solo por donde el agua puede llegar desde el océano: una depresión protegida sigue seca hasta que el mar supera su borde.
 - Relieve propio de unos 450 m por punto en costas y tierras bajas, 900 m en el resto de la tierra y 1,8 km en zonas polares y mar abierto.
@@ -11,7 +13,8 @@ Mapa mundial interactivo para subir o bajar el nivel del mar y ver qué tierra s
 - De cerca se ven calles con su nombre, edificios, barrios y ríos con su ancho real, desde OpenStreetMap; al subir el mar se ve qué calles quedan bajo el agua. De lejos, los ríos principales del mundo.
 - El hielo desaparece con el nivel: Groenlandia desde +7 m; la Antártida y los demás glaciares desde +66 m. En Groenlandia y la Antártida se ve la roca que hay debajo, incluida la que queda bajo el mar.
 - Al bajar el mar aparecen los hielos de la última glaciación, desde los grandes mantos hasta los glaciares de los Alpes, el Himalaya o Siberia oriental (unos 43 millones de km² a −120 m, contra 15 de hoy), que retroceden a medida que el nivel vuelve al actual. Se pueden ocultar.
-- Unas 227.000 localidades con buscador.
+- Unas 227.000 localidades con buscador; países y ciudades se encuentran por su nombre en español o en inglés.
+- En español e inglés, con botón para cambiar sin recargar: textos, nombres del mapa y formato de los números.
 - Funciona con WebGL2 y, si el navegador no lo tiene, con un motor propio en CPU.
 
 ## Estructura
@@ -22,6 +25,13 @@ Mapa mundial interactivo para subir o bajar el nivel del mar y ver qué tierra s
 Al cambiar un `.js` o `.json` hay que subir el número `?v=` al final de `docs/index.html`; si no, los navegadores pueden mezclar versiones durante unos minutos.
 
 Para verlo en local: `python3 -m http.server -d docs 8000` y abrir http://localhost:8000.
+
+### Idiomas
+
+- `docs/idioma.js` tiene todos los textos de la interfaz en los dos idiomas. Los del HTML llevan la clave en `data-t`, `data-ta` (aria-label) o `data-tp` (placeholder); los párrafos del pie están escritos dos veces en `docs/index.html`, marcados con `lang`.
+- El idioma se elige en este orden: `?lang=es` o `?lang=en` en la dirección, el último elegido con el botón y el del navegador (inglés si no es ninguno de los dos).
+- `docs/en.json` trae los nombres en inglés de países, ciudades y ríos que cambian respecto del español, desde Natural Earth (`preparacion/x_ingles.py`). Guarda los países y ciudades por su posición en `docs/capas.json`: si ese archivo cambia, hay que volver a generarlo.
+- Las calles, barrios y ríos de cerca usan el nombre de OpenStreetMap en el idioma elegido y, si no existe, el local.
 
 ### Relieve de 30 m
 
