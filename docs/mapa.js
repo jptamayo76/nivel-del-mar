@@ -23,7 +23,7 @@ const ESC = [
   [66, 'Todo el hielo del planeta derretido']];
 const PUENTES = [['Beringia', -170, 65, 5], ['Doggerland', 3, 54.5, 9], ['Sondalandia', 108, 2, 5], ['Sahul', 137, -10, 5], ['Plataforma patagónica', -64, -47, 5], ['Canal de la Mancha', -1.5, 50, 12], ['Estrecho de Bering', -169, 66, 12], ['Golfo Pérsico', 52, 27, 9]];
 
-const HELADOS = [['Hielo de Norteamérica', -92, 57, 2.1], ['Hielo del norte de Europa', 25, 66, 3], ['Hielo de la Patagonia', -71, -46.5, 4.5]];
+const HELADOS = [['Hielo de Norteamérica', -92, 57, 2.1], ['Hielo del norte de Europa', 25, 66, 3], ['Hielo de la Patagonia', -71, -46.5, 4.5], ['Glaciares de los Alpes', 10.5, 46.5, 20], ['Glaciares del Himalaya y el Tíbet', 86, 31.5, 11], ['Glaciares del este de Siberia', 150, 63, 4]];
 
 /* ---------- estado ---------- */
 /* Deshielo: desde qué nivel se muestra cada casquete sin hielo. */
@@ -48,7 +48,7 @@ void main(){ vec2 a=vec2(gl_VertexID&1,gl_VertexID>>1); p=a; gl_Position=vec4(mi
 const FS = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 in vec2 p; out vec4 o;
-uniform sampler2D t, hielo; uniform vec4 geo; uniform vec2 my; uniform vec3 tam; uniform float L, Lm, marca, texel, cur; uniform vec2 sinh2; uniform sampler2D mascara; uniform vec4 enc; uniform float verLago; uniform sampler2D hielo21; uniform vec2 gla;
+uniform sampler2D t, hielo; uniform vec4 geo; uniform vec2 my; uniform vec3 tam; uniform float L, Lm, marca, texel, cur; uniform vec2 sinh2; uniform sampler2D mascara; uniform vec4 enc; uniform float verLago; uniform sampler2D hielo21, mAtl, mIdx, mLo; uniform vec2 gla; uniform vec4 mg;
 // geo: lon0, lon ancho, lat norte, lat alto · my: miller arriba y abajo · tam: ancho, alto, margen · cur: curvatura de los mosaicos Mercator (9 = no es Mercator), que traen la sombra en alfa
 float som(ivec2 i){ return floor(texelFetch(t,i,0).a*255.+.5)/128.; }
 const float PI=3.14159265;
@@ -72,7 +72,7 @@ void main(){
   if(cur<8.) luz=mix(mix(som(i),som(i+ivec2(1,0)),f.x),mix(som(i+ivec2(0,1)),som(i+ivec2(1,1)),f.x),f.y);
   vec2 hu=vec2((geo.x+p.x*geo.y)/(2.*PI)+.5,.5-lat/PI); vec2 hi=texture(hielo,hu).rg; float ice=sinh2.y>.5?0.:hi.r+(sinh2.x>.5?0.:hi.g);
   vec3 mar=rampa(pro,vec3(.60,.83,.87),vec3(.34,.67,.80),vec3(.15,.45,.67),vec3(.07,.29,.50),vec3(.03,.14,.29),vec4(60.,900.,4200.,7500.));
-  vec3 tie=rampa(h,vec3(.66,.75,.55),vec3(.83,.81,.62),vec3(.80,.68,.46),vec3(.62,.47,.35),vec3(.95,.94,.93),vec4(350.,1200.,2800.,5600.));
+  vec3 tie=rampa(h,vec3(.66,.75,.55),vec3(.83,.81,.62),vec3(.80,.68,.46),vec3(.62,.47,.35),mix(vec3(.95,.94,.93),vec3(.72,.60,.48),gla.x*clamp(-Lm/30.,0.,1.)),vec4(350.,1200.,2800.,5600.));
   tie=mix(tie,vec3(.955,.975,.985),smoothstep(.3,.6,ice));
   lago*=verLago;
   /* máscara de detalle.js: agua dulce, ciudad y edificios */
@@ -84,6 +84,12 @@ void main(){
   else { if(hoy<0.&&marca>.5) tie=mix(vec3(.97,.87,.60),vec3(.80,.60,.30),smoothstep(0.,1.,log(1.+max(0.,-h))/9.)); k=mix(mix(mix(tie,vec3(.80,.73,.72),ms.g*.62)*mix(clamp(luz,.45,1.28),1.,ms.g*.35),vec3(.62,.54,.53),ms.b*.75),vec3(.29,.59,.77),ms.r); }
   float a=1.-smoothstep(.3,1.3,abs(hoy)/max(fwidth(hoy),1e-4)); if(abs(L)>.5) k=mix(k,vec3(1.),a*.75*step(abs(hoy),.95)*step(fa*fb,0.));
   a=1.-smoothstep(.2,1.2,abs(agua)/max(fwidth(agua),1e-4)); k=mix(k,vec3(.05,.17,.26),a*.6*step(abs(agua),.95)*step((fa-L)*(fb-L),0.));
+  // mg: umbral según el nivel, peso de la vista lejana, lado de la baldosa, columnas del atlas
+  if(mg.x<254.5){ vec2 ng=vec2(textureSize(mIdx,0)), gc=hu*ng*mg.z; ivec2 ti=clamp(ivec2(floor(gc/mg.z)),ivec2(0),ivec2(ng)-1); vec3 sl=floor(texelFetch(mIdx,ti,0).rgb*255.+.5); float v=0.;
+    if(sl.b>.5){ float n=sl.r+sl.g*256.; v=textureLod(mAtl,(vec2(mod(n,mg.w),floor(n/mg.w))*(mg.z+2.)+1.+gc-vec2(ti)*mg.z)/vec2(textureSize(mAtl,0)),0.).r*255.; }
+    float an=max(fwidth(v),4.), q=mix(clamp((v-mg.x)/an+.5,0.,1.),min(1.,texture(mLo,hu).r*255./190.)*(255.-mg.x)/127.,mg.y), hoyM=agua>=0.?smoothstep(.3,.6,ice):0.;
+    k=mix(k,min(vec3(1.),vec3(.933,.96,.98)*mix(1.,clamp(luz,.45,1.28),.42)),q*.93*(1.-hoyM));
+    k=mix(k,vec3(.28,.51,.68),.4*(1.-mg.y)*(1.-smoothstep(.3,1.3,abs(v-mg.x)/an))*step(.5,v)); }
   if(gla.x>.5){ vec3 g2=texture(hielo21,hu).rgb; float q=gla.y<60.8?g2.b:smoothstep(gla.y-1.,gla.y+1.,g2.r*255.), hoyH=agua>=0.?smoothstep(.3,.6,ice):0.;
     k=mix(k,min(vec3(1.),vec3(.894,.941,.973)*(.5+g2.g*255./256.)),q*.9*(1.-hoyH));
     k=mix(k,vec3(.28,.51,.68),.65*(1.-smoothstep(.3,1.3,abs(q-.5)/max(fwidth(q),1e-4)))*step(abs(q-.5),.49)); }
@@ -94,7 +100,7 @@ function inicia() {
   if (!gl) { cpu = MotorCPU(cv, { YM, cod, met, listo: pide }); return }
   const sh = (t, s) => { const k = gl.createShader(t); gl.shaderSource(k, s); gl.compileShader(k); if (!gl.getShaderParameter(k, gl.COMPILE_STATUS) && !gl.isContextLost()) throw Error(gl.getShaderInfoLog(k)); return k };
   prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
-  for (const n of ['q', 'z', 't', 'hielo', 'geo', 'my', 'tam', 'L', 'Lm', 'marca', 'texel', 'cur', 'sinh2', 'mascara', 'enc', 'verLago', 'hielo21', 'gla']) u[n] = gl.getUniformLocation(prog, n);
+  for (const n of ['q', 'z', 't', 'hielo', 'geo', 'my', 'tam', 'L', 'Lm', 'marca', 'texel', 'cur', 'sinh2', 'mascara', 'enc', 'verLago', 'hielo21', 'gla', 'mAtl', 'mIdx', 'mLo', 'mg']) u[n] = gl.getUniformLocation(prog, n);
   gl.bindVertexArray(gl.createVertexArray()); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   texHielo = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texHielo); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array(3));
@@ -192,9 +198,13 @@ function pintaMapa() {
   let peso = 0; for (const t of TT.values()) peso += (t.w || 0) * (t.h || 0);
   if (peso > 9e7) for (const [id, t] of [...TT].sort((a, b) => a[1].uso - b[1].uso)) { if (peso <= 7e7) break; if (t.l && t.tex && t.uso < cuadro - 2) { peso -= t.w * t.h; if (gl) gl.deleteTexture(t.tex); TT.delete(id) } }
 }
+function pintaMon() {
+  const m = glaciar() && h21.m; gl.uniform4f(u.mg, m ? umbralM() : 255, tope(Math.log2(10800 / (esc * D)), 0, 1), m ? m.t : 1, m ? m.k : 1); [u.mAtl, u.mIdx, u.mLo].forEach((v, i) => gl.uniform1i(v, 4 + i));
+  if (m) m.tex.forEach((t, i) => { gl.activeTexture(gl.TEXTURE4 + i); gl.bindTexture(gl.TEXTURE_2D, t) });
+}
 function pintaGL(lista) {
   gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(.07, .25, .4, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  gl.useProgram(prog); gl.uniform1i(u.t, 0); gl.uniform1i(u.hielo, 1); gl.uniform1i(u.mascara, 2); gl.uniform1i(u.hielo21, 3); gl.uniform2f(u.gla, glaciar() && h21.tex ? 1 : 0, 60 + 1.5 * (120 + Math.max(-120, L))); if (h21?.tex) { gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h21.tex) } gl.uniform1f(u.verLago, aguaOSM() ? 0 : 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texHielo);
+  gl.useProgram(prog); gl.uniform1i(u.t, 0); gl.uniform1i(u.hielo, 1); gl.uniform1i(u.mascara, 2); gl.uniform1i(u.hielo21, 3); gl.uniform2f(u.gla, glaciar() && h21.tex ? 1 : 0, 60 + 1.5 * (120 + Math.max(-120, L))); if (h21?.tex) { gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h21.tex) } pintaMon(); gl.uniform1f(u.verLago, aguaOSM() ? 0 : 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texHielo);
   if (det) { gl.activeTexture(gl.TEXTURE2); if (det.tex) gl.bindTexture(gl.TEXTURE_2D, det.tex); else { if (texMas) gl.deleteTexture(texMas); texMas = det.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texMas); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, det.mk); for (const [p, q] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, p, q) } const [x, y, w, h] = encaja(det); gl.uniform4f(u.enc, -x / w, (H - y) / h, 1 / (w * D), -1 / (h * D)) } else gl.uniform4f(u.enc, 0, 0, 0, 0); gl.activeTexture(gl.TEXTURE0);
   gl.uniform1f(u.L, cod(L)); gl.uniform1f(u.Lm, L); gl.uniform1f(u.marca, resalta ? 1 : 0); gl.uniform2f(u.sinh2, sinG ? 1 : 0, sinA ? 1 : 0);
   const X = v => ((v - cx) * esc) / W * 2, Y = v => -((v - cy) * esc) / H * 2;
@@ -248,20 +258,34 @@ function lee(lon, lat) {
   }
 }
 
-/* ---------- hielos de la última glaciación (PaleoMIST 1.0). R: nivel al que desaparecen; G: sombra; B: cobertura en el máximo ---------- */
-const trae21 = () => pide21 ??= Promise.all(['hielo21', 'espesor21'].map(f => fetch(`m/${f}.webp${VER}`).then(r => { if (!r.ok) throw Error(r.status); return r.blob() }))).then(async ([a, b]) => {
+/* ---------- hielos de la última glaciación (PaleoMIST 1.0). R: nivel al que desaparecen; G: sombra; B: cobertura en el máximo ----------
+   Glaciares de montaña (GLACIMONTIS): atlas de baldosas no vacías; el valor sube de 128 en el borde a 255 en lo más alto, que es lo último en derretirse. */
+const trae21 = () => pide21 ??= Promise.all(['hielo21.webp', 'espesor21.webp', 'montana21.webp', 'montana21.json'].map(f => fetch(`m/${f}${VER}`).then(r => { if (!r.ok) throw Error(r.status); return f.endsWith('json') ? r.json() : r.blob() }))).then(async ([a, b, c, mi]) => {
   const pix = async (b, f) => { const m = await mapaBits(b), w = m.width, h = m.height, c = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d', { willReadFrequently: true }); c.drawImage(m, 0, 0); const d = c.getImageData(0, 0, w, h).data, r = f.map(() => new Uint8Array(w * h)); for (let i = 0; i < w * h; i++) f.forEach((k, j) => r[j][i] = d[4 * i + k]); return { m, w, h, r } };
-  const e = await pix(b, [0]); let x;
-  if (cpu) { x = await cpu.decodifica(await a.arrayBuffer()); cpu.pon21(x); h21 = { w: x.w, h: x.h, r: x.s, b: x.b } } else { x = await pix(a, [0, 2]); h21 = { w: x.w, h: x.h, r: x.r[0], b: x.r[1], tex: textura(x.m, gl.LINEAR) } }
+  const e = await pix(b, [0]); let x, y;
+  if (cpu) { [x, y] = await Promise.all([a, c].map(async k => cpu.decodifica(await k.arrayBuffer()))); const m = montana(mi, y.s, y.w); cpu.pon21(x, m); h21 = { w: x.w, h: x.h, r: x.s, b: x.b, m } } else { y = await pix(c, [0]); const m = montana(mi, y.r[0], y.w); x = await pix(a, [0, 2]); h21 = { w: x.w, h: x.h, r: x.r[0], b: x.r[1], m, tex: textura(x.m, gl.LINEAR) };
+    const gris = (d, w, h) => { const q = textura(null, gl.LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, d); return q }, ix = new Uint8Array(m.w * m.h * 4); m.slot.forEach((v, i) => { if (v >= 0) ix.set([v & 255, v >> 8, 255, 255], i * 4) }); m.tex = [textura(y.m, gl.LINEAR), texturaDe(ix, m.w, m.h), gris(m.lo, m.lw, m.lh)] }
   h21.e = e; pintaPanel(); pide();
 }).catch(() => { setTimeout(() => { pide21 = null }, 5000) });
+function montana({ w, h, t, k, i: lista }, a, aw) {
+  const slot = new Int16Array(w * h).fill(-1), filas = new Uint8Array(h), W = w * t, H = h * t, q = W / 2700, lw = 2700, lh = 1350, lo = new Uint8Array(lw * lh);
+  lista.forEach((n, i) => { slot[n] = i; const ty = Math.floor(n / w), tx = n % w; filas[ty] = 1; const oy = Math.floor(i / k) * (t + 2) + 1, ox = i % k * (t + 2) + 1, b = t / q;
+    for (let y = 0; y < b; y++) for (let x = 0; x < b; x++) { let s = 0; for (let v = 0; v < q; v++) for (let u = 0, p = (oy + y * q + v) * aw + ox + x * q; u < q; u++) s += a[p + u]; lo[(ty * b + y) * lw + tx * b + x] = s / q / q } });
+  return { w, h, t, k, W, H, slot, filas, a, aw, lo, lw, lh };
+}
+const umbralM = () => 128 + 127 * (120 + Math.max(-120, L)) / 72;
+const enMontana = (lon, lat) => { const m = glaciar() && h21.m; if (!m) return false; const x = Math.floor((((lon + 180) / 360) % 1 + 1) % 1 * m.W), y = tope(Math.floor((90 - lat) / 180 * m.H), 0, m.H - 1), s = m.slot[Math.floor(y / m.t) * m.w + Math.floor(x / m.t)]; return s >= 0 && m.a[(Math.floor(s / m.k) * (m.t + 2) + 1 + y % m.t) * m.aw + s % m.k * (m.t + 2) + 1 + x % m.t] > umbralM() };
 const en = (m, d, lon, lat) => d[Math.min(m.h - 1, Math.max(0, Math.floor((90 - lat) / 180 * m.h))) * m.w + Math.floor(((lon + 180) / 360 % 1 + 1) % 1 * m.w)];
 /* ¿había hielo aquí con este nivel? */
 const helado = (lon, lat) => glaciar() && (L < -119.5 ? en(h21, h21.b, lon, lat) > 127 : en(h21, h21.r, lon, lat) >= 60 + 1.5 * (120 + L));
 const MANTOS = [['Manto Laurentino', -84, 57, 0], ['Manto Fenoescandinavo', 21, 65, 0], ['Manto Patagónico', -73, -47.5, 0], ['Manto Cordillerano', -127, 57, 1.6], ['Manto de Barents y Kara', 48, 76, 1.2], ['Manto Innuitiano', -92, 79, 2], ['Manto Británico-Irlandés', -5, 56.5, 3]];
+/* nombre, lon, lat, acercamiento mínimo */
+const SIERRAS = [['Glaciares del Himalaya', 85, 28.6, 2], ['Glaciares de los Alpes', 10, 46.7, 3], ['Glaciares de Verjoyansk', 130, 66.5, 1.8], ['Glaciares de Kamchatka', 159, 55.5, 2], ['Glaciares de Koriakia', 172, 61.8, 2.4], ['Glaciares de Chukotka', -177, 67, 3], ['Glaciares de Putorana', 94, 69, 2.4], ['Glaciares del Altái', 88, 49.6, 3], ['Glaciares del Baikal', 112, 56.5, 3], ['Glaciares del Cáucaso', 43.5, 43, 5], ['Glaciares de los Pirineos', .6, 42.6, 6], ['Glaciares de Nueva Zelanda', 170, -43.8, 4], ['Glaciares del Karakórum', 76, 35.8, 5]];
 
 /* ---------- capa de fronteras, nombres y punto ---------- */
 const ct = $('capa').getContext('2d'); let trazo = null, trazo10 = null;
+/* líneas guardadas como diferencias, en milésimas de grado */
+const dif = l => { const s = [0, 0]; return l.map((d, i) => (s[i % 2] += d) / 1000) };
 const traza = v => { const t = new Path2D(); for (const l of v) for (let i = 0; i < l.length; i += 2) t[i ? 'lineTo' : 'moveTo'](px(l[i]), py(l[i + 1])); return t };
 /* Localidades de GeoNames en bloques de 22,5°: [nombre, lon, lat, habitantes, cota], de mayor a menor. */
 const LU = new Map(); let bloques = new Set(), sueltos = new Set(), varios = null; // los bloques chicos van juntos en varios.json
@@ -272,13 +296,13 @@ function pintaCapa() {
   const X = x => (x - cx) * esc + W / 2, Y = y => (y - cy) * esc + H / 2, k0 = Math.floor(cx - W / esc / 2), k1 = Math.floor(cx + W / esc / 2), k = esc / 1000;
   for (let n = k0; n <= k1; n++) { ct.setTransform(D * esc, 0, 0, D * esc, D * X(n), D * Y(0)); ct.lineWidth = (k < 12 ? .9 : 1.6) / esc; ct.strokeStyle = k < 12 ? 'rgba(50,38,44,.5)' : 'rgba(60,20,50,.6)'; ct.stroke(k < 12 ? trazo : trazo10 || trazo) }
   if (det?.vi) { const [x, y, w, h] = encaja(det); ct.setTransform(D, 0, 0, D, 0, 0); ct.drawImage(det.vi, x, y, w, h) }
-  if (k >= 10 && !trazo10 && trazo10 !== 0) { trazo10 = 0; fetch('fronteras10.json' + VER).then(r => r.json()).then(v => { trazo10 = traza(v); pide() }).catch(() => { }) }
+  if (k >= 10 && !trazo10 && trazo10 !== 0) { trazo10 = 0; fetch('fronteras10.json' + VER).then(r => r.json()).then(v => { trazo10 = traza(v.map(dif)); pide() }).catch(() => { }) }
   ct.setTransform(D, 0, 0, D, 0, 0); ct.textAlign = 'center'; ct.textBaseline = 'middle'; ct.lineJoin = 'round';
   const oc = [[0, 0, 320, 68]]; oc.push([W - 68, 0, W, 156]);
   const cabe = (a, b, c, d) => { if (a < 2 || b < 2 || c > W - 2 || d > H - 2) return false; for (const r of oc) if (a < r[2] && c > r[0] && b < r[3] && d > r[1]) return false; oc.push([a, b, c, d]); return true };
   const texto = (s, x, y, col, halo) => { ct.lineWidth = 3; ct.strokeStyle = halo; ct.strokeText(s, x, y); ct.fillStyle = col; ct.fillText(s, x, y) };
   const cada = (lon, fn) => { const x = px(lon); for (let n = k0; n <= k1; n++) fn(X(x + n)) };
-  if (k < 14 && glaciar()) { ct.font = 'italic 600 15px "Barlow Semi Condensed",Barlow,sans-serif'; for (const [n, lo, la, m] of MANTOS) { if (k < m || !helado(lo, la)) continue; const w = ct.measureText(n).width / 2 + 5, y = Y(py(la)); cada(lo, x => { if (cabe(x - w, y - 10, x + w, y + 10)) texto(n, x, y, '#155078', 'rgba(255,255,255,.85)') }) } }
+  if (k < 40 && glaciar()) { ct.font = 'italic 600 15px "Barlow Semi Condensed",Barlow,sans-serif'; for (const [n, lo, la, m] of [...k < 14 ? MANTOS : [], ...L < -50 ? SIERRAS : []]) { if (k < m || MANTOS.some(q => q[0] === n) && !helado(lo, la)) continue; const w = ct.measureText(n).width / 2 + 5, y = Y(py(la)); cada(lo, x => { if (cabe(x - w, y - 10, x + w, y + 10)) texto(n, x, y, '#155078', 'rgba(255,255,255,.85)') }) } }
   if (k < 9) { ct.font = '600 15px "Barlow Semi Condensed",Barlow,sans-serif'; const mx = k < 1.1 ? 2 : k < 2 ? 3 : k < 4 ? 4 : 6;
     for (const [n, lo, la, r] of capas.paises) { if (r > mx) break; const w = ct.measureText(n).width / 2 + 5, y = Y(py(la)); cada(lo, x => { if (cabe(x - w, y - 10, x + w, y + 10)) texto(n, x, y, '#1d2b33', 'rgba(255,255,255,.75)') }) } }
   const mr = k < 1.1 ? -1 : k < 1.8 ? 0 : k < 3 ? 1 : k < 5 ? 2 : k < 8 ? 3 : k < 13 ? 4 : k < 22 ? 6 : k < 40 ? 7 : 10;
@@ -322,6 +346,7 @@ function pintaPunto() {
   if (mar) { a = `Fondo marino a ${nf(-z)} m de profundidad`; b = moj ? `Con este nivel: ${nf(Math.max(1, pr))} m bajo el agua` : `Con este nivel: emerge ${nf(Math.max(0, -pr))} m` }
   else { a = d.lago ? 'Lago' : `${nf(z)} m sobre el mar de hoy`; if (!d.lago && z < 0) a = `${nf(-z)} m bajo el mar de hoy, en seco`; b = moj ? (d.lago ? 'Con este nivel: unido al océano' : `Con este nivel: ${nf(Math.max(1, pr))} m bajo el agua`) : `El mar llega al pasar de +${nf(Math.round(f))}\u00a0m` }
   if (!d.roca && !mar && !d.lago && hayHielo(pt.lon, pt.lat)) { const n = hieloG(pt.lon, pt.lat) ? SIN_G : SIN_A; if (L < n) { a = `Hielo a ${nf(z)} m sobre el mar de hoy`; b = `En el mapa desaparece desde +${n}\u00a0m` } }
+  if (enMontana(pt.lon, pt.lat)) b = L < -119.5 ? 'Bajo un glaciar de montaña' : 'Con este nivel, aún bajo un glaciar de montaña';
   if (helado(pt.lon, pt.lat)) { const e = Math.round(en(h21.e, h21.e.r[0], pt.lon, pt.lat) / 5) * 100; b = (L < -119.5 ? 'Bajo el hielo' : 'Con este nivel, aún bajo el hielo') + (e >= 100 ? `: ${L < -119.5 ? '' : 'en el máximo, '}unos ${nf(e)} m de espesor` : '') }
   if (d.roca) { a = z < 0 ? `Roca a ${nf(-z)} m bajo el mar de hoy` : `Roca a ${nf(z)} m sobre el mar de hoy`; b = `Sin el hielo. ${b}` }
   c.replaceChildren(...[['b', a], ['span', b], ['span', `${gr(pt.lat, 'N', 'S')}, ${gr(pt.lon, 'E', 'O')}`], ['button', '×']].map(([t, s]) => Object.assign(document.createElement(t), { textContent: s })));
