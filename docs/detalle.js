@@ -7,10 +7,10 @@ const miller = lat => (YM - 1.25 * Math.asinh(Math.tan(.8 * lat * R))) / (2 * Ma
 const latDe = y => 1.25 * Math.atan(Math.sinh(.8 * (YM - y * 2 * Math.PI))) / R, merc = lat => (1 - Math.asinh(Math.tan(tope(lat, -85, 85) * R)) / Math.PI) / 2, latM = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) / R;
 /* valor según el acercamiento: pares [zoom, valor] */
 const curva = (z, ...p) => { if (z <= p[0][0]) return p[0][1]; for (let i = 1; i < p.length; i++) if (z <= p[i][0]) { const [a, u] = p[i - 1], [b, v] = p[i]; return u * (v / u) ** ((z - a) / (b - a)) } return p.at(-1)[1] };
-let base = '', externo = true, vista = null, reloj = 0, plantilla = null, mal = 0, bien = 0, bajando = 0, RIOS = null;
+let base = '', ver = '', externo = true, vista = null, reloj = 0, plantilla = null, mal = 0, bien = 0, bajando = 0, RIOS = null;
 
 /* ---------- ríos del mundo ---------- */
-const traeRios = () => RIOS ??= fetch(base + 'rios.json').then(r => r.json()).then(v => {
+const traeRios = () => RIOS ??= fetch(base + 'rios.json' + ver).then(r => r.json()).then(v => {
   const lin = v.map(([n, r, w, lago, d]) => { const q = new Float64Array(d.length); let x = 0, y = 0, x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (let i = 0; i < d.length; i += 2) { x += d[i]; y += d[i + 1]; const a = q[i] = (x / 500 + 180) / 360, b = q[i + 1] = miller(y / 500); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b) } return { n, r, w: w / 10, lago, q, x0, x1, y0, y1 } });
   /* para los nombres se unen los tramos seguidos de un mismo río */
   const g = new Map(), pt = (q, i) => q[i].toFixed(7) + ',' + q[i + 1].toFixed(7); for (const l of lin) if (l.n) (g.get(l.n) || g.set(l.n, []).get(l.n)).push({ ...l });
@@ -140,4 +140,4 @@ function pinta(v) {
   const a = mk.transferToImageBitmap(), b = vi?.transferToImageBitmap() || null;
   postMessage({ cx, cy, esc, w, h, mk: a, vi: b, nom: nom.map(({ t, n, x, y, a }) => ({ t, n, x, y, a })), ext: usaExt && usados > 0, quiere: usaExt, faltan: usaExt ? faltan : 0, falla: usaExt && mal > 2 && !usados }, b ? [a, b] : [a]);
 }
-onmessage = ({ data: d }) => { if (d.base) { base = d.base; externo = d.externo; return } vista = d; programa() };
+onmessage = ({ data: d }) => { if (d.base) { base = d.base; ver = d.ver; externo = d.externo; return } vista = d; programa() };

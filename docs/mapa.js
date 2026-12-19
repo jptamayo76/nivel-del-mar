@@ -1,4 +1,6 @@
 {
+/* versión de los archivos, tomada de index.html */
+const VER = new URL(document.currentScript?.src || location.href).search.replace(/^(?!\?v=).*/, '');
 const $ = id => document.getElementById(id), MIN = -11000, MAX = 8900;
 const nf = (v, d = 0) => v.toLocaleString('es-CL', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: Math.abs(v) >= 1000 });
 const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -114,7 +116,7 @@ const hayFino = (l, y) => { const a = latFila(l, y + .5); return a < 80 && a > -
 /* obreros del relieve fino: se crean al primer acercamiento */
 let obF = null, sigF = 0; const espF = new Map();
 const pideFino = async (zz, x, y) => {
-  obF ??= fetch('costa/indice.txt').then(r => { if (!r.ok) throw Error(r.status); return r.text() }).then(indice => [0, 1].map(() => { const o = new Worker('fino.js'); o.postMessage({ finos: [...finos], indice }); o.onmessage = ({ data }) => { const [ok, mal] = espF.get(data.id); espF.delete(data.id); data.error ? mal(Error(data.error)) : ok(data) }; return o }));
+  obF ??= fetch('costa/indice.txt' + VER).then(r => { if (!r.ok) throw Error(r.status); return r.text() }).then(indice => [0, 1].map(() => { const o = new Worker('fino.js' + VER); o.postMessage({ finos: [...finos], indice }); o.onmessage = ({ data }) => { const [ok, mal] = espF.get(data.id); espF.delete(data.id); data.error ? mal(Error(data.error)) : ok(data) }; return o }));
   const o = await obF.catch(e => { obF = null; throw e }); return new Promise((ok, mal) => { const id = ++sigF; espF.set(id, [ok, mal]); o[(x + y) % 2].postMessage({ id, zz, x, y, gl: !cpu }) });
 };
 async function traeFino(l, x, y) {
@@ -205,9 +207,9 @@ const encaja = d => { let a = d.cx - cx; a -= Math.round(a); const f = esc / d.e
 const aguaOSM = () => { if (!det?.ext || det.faltan || nivelMosaico() < ZF) return false; const [x, y, w, h] = encaja(det); return x <= 0 && y <= 0 && x + w >= W && y + h >= H };
 async function creaDetalle() {
   /* dentro de claude.ai el trabajador solo puede crearse desde un blob y no hay acceso a otros sitios */
-  const u = window.claude ? URL.createObjectURL(new Blob([await fetch('detalle.js').then(r => r.text())], { type: 'text/javascript' })) : 'detalle.js', o = new Worker(u);
+  const u = window.claude ? URL.createObjectURL(new Blob([await fetch('detalle.js' + VER).then(r => r.text())], { type: 'text/javascript' })) : 'detalle.js' + VER, o = new Worker(u);
   o.onerror = e => console.warn('detalle', e.message); o.onmessage = ({ data }) => { if (det) { det.mk.close(); det.vi?.close() } det = data; det.n = ++detN; pintaFuente(); pide() };
-  o.postMessage({ base: new URL('.', location.href).href, externo: !window.claude }); return o;
+  o.postMessage({ base: new URL('.', location.href).href, ver: VER, externo: !window.claude }); return o;
 }
 function pideDetalle() {
   const k = [cx, cy, esc, W, H, D].join(); if (k === detK) return; clearTimeout(detR);
@@ -250,7 +252,7 @@ function pintaCapa() {
   const X = x => (x - cx) * esc + W / 2, Y = y => (y - cy) * esc + H / 2, k0 = Math.floor(cx - W / esc / 2), k1 = Math.floor(cx + W / esc / 2), k = esc / 1000;
   for (let n = k0; n <= k1; n++) { ct.setTransform(D * esc, 0, 0, D * esc, D * X(n), D * Y(0)); ct.lineWidth = (k < 12 ? .9 : 1.6) / esc; ct.strokeStyle = k < 12 ? 'rgba(50,38,44,.5)' : 'rgba(60,20,50,.6)'; ct.stroke(k < 12 ? trazo : trazo10 || trazo) }
   if (det?.vi) { const [x, y, w, h] = encaja(det); ct.setTransform(D, 0, 0, D, 0, 0); ct.drawImage(det.vi, x, y, w, h) }
-  if (k >= 10 && !trazo10 && trazo10 !== 0) { trazo10 = 0; fetch('fronteras10.json').then(r => r.json()).then(v => { trazo10 = traza(v); pide() }).catch(() => { }) }
+  if (k >= 10 && !trazo10 && trazo10 !== 0) { trazo10 = 0; fetch('fronteras10.json' + VER).then(r => r.json()).then(v => { trazo10 = traza(v); pide() }).catch(() => { }) }
   ct.setTransform(D, 0, 0, D, 0, 0); ct.textAlign = 'center'; ct.textBaseline = 'middle'; ct.lineJoin = 'round';
   const oc = [[0, 0, 320, 68]]; oc.push([W - 68, 0, W, 156]);
   const cabe = (a, b, c, d) => { if (a < 2 || b < 2 || c > W - 2 || d > H - 2) return false; for (const r of oc) if (a < r[2] && c > r[0] && b < r[3] && d > r[1]) return false; oc.push([a, b, c, d]); return true };
@@ -435,7 +437,7 @@ async function arranca(previo) {
   const tam = new ResizeObserver(mide); tam.observe(mp); tam.observe(rg); mide();
   cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { TT.clear(); texMas = null; if (det) det.tex = null; inicia(); hielo(); pide() });
   hielo(); notaFino();
-  const [a, b] = await Promise.all(['capas.json', 'cifras.json'].map(f => fetch(f).then(r => r.json()).catch(() => null)));
+  const [a, b] = await Promise.all(['capas.json', 'cifras.json'].map(f => fetch(f + VER).then(r => r.json()).catch(() => null)));
   cifras = b;
   if (a) { trazo = traza(a.fronteras); finos = new Set(a.finos); hielos = new Set(a.hielos); bloques = new Set(a.bloques); sueltos = new Set(a.sueltos); capas = a; ciudades = a.ciudades; porGente = [...ciudades].filter(c => c[4] >= 1e5).sort((x, y) => y[4] - x[4]) }
   refresca(); for (const f of ['500 14px Barlow', '600 15px "Barlow Semi Condensed"']) document.fonts?.load(f, 'áñ').then(pide, () => { });

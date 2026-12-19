@@ -18,6 +18,8 @@ Mapa mundial interactivo para subir o bajar el nivel del mar y ver qué tierra s
 - `docs/`: el sitio, estático y sin compilación. Es lo que sirve GitHub Pages.
 - `preparacion/`: scripts en Python y C que generan los mosaicos y las capas a partir de los datos originales. Son los de trabajo, sin empaquetar.
 
+Al cambiar un `.js` o `.json` hay que subir el número `?v=` al final de `docs/index.html`; si no, los navegadores pueden mezclar versiones durante unos minutos.
+
 Para verlo en local: `python3 -m http.server -d docs 8000` y abrir http://localhost:8000.
 
 ### Relieve de 30 m
