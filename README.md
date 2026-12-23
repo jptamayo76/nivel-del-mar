@@ -13,6 +13,7 @@ Mapa mundial interactivo para subir o bajar el nivel del mar y ver qué tierra s
 - De cerca se ven calles con su nombre, edificios, barrios y ríos con su ancho real, desde OpenStreetMap; al subir el mar se ve qué calles quedan bajo el agua. De lejos, los ríos principales del mundo.
 - El hielo desaparece con el nivel: Groenlandia desde +7 m; la Antártida y los demás glaciares desde +66 m. En Groenlandia y la Antártida se ve la roca que hay debajo, incluida la que queda bajo el mar.
 - Al bajar el mar aparecen los hielos de la última glaciación, desde los grandes mantos hasta los glaciares de los Alpes, el Himalaya o Siberia oriental (unos 43 millones de km² a −120 m, contra 15 de hoy), que retroceden a medida que el nivel vuelve al actual. Se pueden ocultar.
+- Ambos comportamientos del hielo son opcionales: una casilla junto al nivel permite subir el mar sin derretir los hielos de hoy, o bajarlo sin mostrar los de la última glaciación.
 - Unas 227.000 localidades con buscador; países y ciudades se encuentran por su nombre en español o en inglés.
 - En español e inglés, con botón para cambiar sin recargar: textos, nombres del mapa y formato de los números.
 - Funciona con WebGL2 y, si el navegador no lo tiene, con un motor propio en CPU.

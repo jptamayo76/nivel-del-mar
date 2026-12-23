@@ -175,7 +175,7 @@ function pintaMapa() {
   /* Sin hielo: la roca va encima de todo. El blanco se quita recién cuando esa capa está lista; se pide antes si el nivel va hacia allá. */
   sinG = sinA = false;
   if (hielos.size) for (const [umbral, s] of [[SIN_G, false], [SIN_A, true]]) {
-    if (Math.max(L, meta1) < umbral) continue; const n = lista.length, l0 = 6 + Math.min(3, obj); let listo = false;
+    if (!con21 || Math.max(L, meta1) < umbral) continue; const n = lista.length, l0 = 6 + Math.min(3, obj); let listo = false;
     for (let l = l0; l > 5 && !listo; l--) { listo = true; for (const [x, y, xr] of visibles(l)) if (sur(l, y) === s && hielos.has(`${l}-${x}-${y}`) && !mira(l, x, y, xr, l === l0 || l === 6)) listo = false }
     if (!listo || L < umbral) lista.length = n; else if (s) sinA = true; else sinG = true;
   }
@@ -343,7 +343,7 @@ function pintaPunto() {
   let a, b;
   if (mar) { a = T.fondo(nf(-z)); b = moj ? T.agua(nf(Math.max(1, pr))) : T.sale(nf(Math.max(0, -pr))) }
   else { a = d.lago ? T.lago : z < 0 ? T.seco(nf(-z)) : T.sobre(nf(z)); b = moj ? (d.lago ? T.unido : T.agua(nf(Math.max(1, pr)))) : T.llega(nf(Math.round(f))) }
-  if (!d.roca && !mar && !d.lago && hayHielo(pt.lon, pt.lat)) { const n = hieloG(pt.lon, pt.lat) ? SIN_G : SIN_A; if (L < n) { a = T.hielo(nf(z)); b = T.quita(n) } }
+  if (!d.roca && !mar && !d.lago && hayHielo(pt.lon, pt.lat)) { const n = hieloG(pt.lon, pt.lat) ? SIN_G : SIN_A; if (L < n || !con21) { a = T.hielo(nf(z)); b = con21 ? T.quita(n) : T.queda } }
   if (enMontana(pt.lon, pt.lat)) b = T.enMontana(L < -119.5);
   if (helado(pt.lon, pt.lat)) { const e = Math.round(en(h21.e, h21.e.r[0], pt.lon, pt.lat) / 5) * 100; b = T.enManto(L < -119.5, e >= 100 && nf(e)) }
   if (d.roca) { a = T.roca(nf(Math.abs(z)), z < 0); b = T.sin(b) }
@@ -381,10 +381,10 @@ function pintaPanel() {
   const v = Math.round(L), n = $('nivel'); if (document.activeElement !== n) n.value = (v > 0 ? '+' : v < 0 ? '−' : '') + nf(Math.abs(v)); n.style.width = Math.max(2, n.value.length) + .3 + 'ch';
   document.querySelectorAll('#esc button').forEach((b, i) => b.setAttribute('aria-pressed', ESC[i] === (meta ?? v)));
   if (!cifras) return;
-  const c = cod(v), sube = v > 0, baja = v < 0; $('panel').classList.toggle('baja', baja); $('cifras').hidden = $('sl').hidden = !v; $('sp').hidden = !sube; $('op21').hidden = !baja;
+  const c = cod(v), sube = v > 0, baja = v < 0; $('panel').classList.toggle('baja', baja); $('cifras').hidden = $('sl').hidden = !v; $('sp').hidden = !sube; $('op21').hidden = !v; $('th21').textContent = sube ? T.derretir : T.hielos;
   if (!v) { $('frase').textContent = T.asi; return }
   if (sube) {
-    const hh = cifras.hielo, i = Math.min(c, cifras.perdida.length - 1), p = (cifras.perdida[i] + (hh && v >= SIN_G ? hh.g.d[i] : 0) + (hh && v >= SIN_A ? hh.a.d[i] : 0)) * 100, g = cifras.afectada[Math.min(c, cifras.afectada.length - 1)] * 1e4;
+    const hh = con21 && cifras.hielo, i = Math.min(c, cifras.perdida.length - 1), p = (cifras.perdida[i] + (hh && v >= SIN_G ? hh.g.d[i] : 0) + (hh && v >= SIN_A ? hh.a.d[i] : 0)) * 100, g = cifras.afectada[Math.min(c, cifras.afectada.length - 1)] * 1e4;
     $('frase').textContent = T.sube(nf(v)) + (hh && v >= SIN_G ? T.sinHielo(v >= SIN_A, area(hh.g.mar + (v >= SIN_A ? hh.a.mar : 0)).join(' ')) : '');
     $('c1').textContent = area(p)[0]; $('t1').textContent = T.inunda(area(p)[1], T.pc(nf(p / cifras.tierra * 100, p / cifras.tierra < .1 ? 1 : 0)));
     $('c2').textContent = gente(g)[0]; $('t2').textContent = T.viven(gente(g)[1], T.pc(nf(g / cifras.gente / 10, g / cifras.gente < 100 ? 1 : 0)));

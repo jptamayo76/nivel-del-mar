@@ -5,7 +5,7 @@ const IDIOMA = (() => {
   const TX = {
     es: {
       loc: 'es-CL', titulo: 'Nivel del mar', regla: 'Nivel del mar respecto de hoy, en metros', mapa: 'Mapa mundial', buscar: 'Buscar ciudad o país', acercar: 'Acercar', alejar: 'Alejar', mundo: 'Ver el mundo completo', bajar: 'Bajar el nivel', subir: 'Subir el nivel', metros: 'Metros respecto de hoy', cerrar: 'Cerrar',
-      cargando: 'Cargando el relieve del planeta', falla: 'No se pudo cargar el relieve. Recarga la página para reintentar.', paises: 'Países con más gente en zona inundada', hielos: 'Mostrar los hielos de la última glaciación', resaltar: 'Resaltar lo que cambia respecto de hoy',
+      cargando: 'Cargando el relieve del planeta', falla: 'No se pudo cargar el relieve. Recarga la página para reintentar.', paises: 'Países con más gente en zona inundada', hielos: 'Mostrar los hielos de la última glaciación', derretir: 'Derretir los hielos de hoy: Groenlandia desde +7\u00a0m y la Antártida desde +66\u00a0m', resaltar: 'Resaltar lo que cambia respecto de hoy',
       hoy: 'Hoy', valor: n => `${n} metros respecto de hoy`, esc: { '-120': 'Última glaciación, hace unos 21.000 años', 0: 'Hoy', 1: 'Escenario de altas emisiones a 2100', 7: 'Groenlandia sin hielo', 66: 'Todo el hielo del planeta derretido' },
       /* panel */
       pc: n => `${n} %`, mkm: 'millones de km²', mper: 'millones de personas', per: 'personas', mill: n => `${n} mill.`,
@@ -17,7 +17,7 @@ const IDIOMA = (() => {
       ciudades: 'Grandes ciudades alcanzadas', ninguna: 'Ninguna ciudad grande alcanzada', otras: n => `y otras ${n} ciudades del mapa`, nota: 'Dónde se nota más',
       /* punto tocado */
       este: 'E', oeste: 'O', fondo: n => `Fondo marino a ${n} m de profundidad`, agua: n => `Con este nivel: ${n} m bajo el agua`, sale: n => `Con este nivel: emerge ${n} m`, lago: 'Lago', sobre: n => `${n} m sobre el mar de hoy`, seco: n => `${n} m bajo el mar de hoy, en seco`, unido: 'Con este nivel: unido al océano', llega: n => `El mar llega al pasar de +${n}\u00a0m`,
-      hielo: n => `Hielo a ${n} m sobre el mar de hoy`, quita: n => `En el mapa desaparece desde +${n}\u00a0m`, enMontana: max => max ? 'Bajo un glaciar de montaña' : 'Con este nivel, aún bajo un glaciar de montaña',
+      hielo: n => `Hielo a ${n} m sobre el mar de hoy`, quita: n => `En el mapa desaparece desde +${n}\u00a0m`, queda: 'Se mantiene: está desmarcada la opción de derretir los hielos', enMontana: max => max ? 'Bajo un glaciar de montaña' : 'Con este nivel, aún bajo un glaciar de montaña',
       enManto: (max, e) => (max ? 'Bajo el hielo' : 'Con este nivel, aún bajo el hielo') + (e ? `: ${max ? '' : 'en el máximo, '}unos ${e} m de espesor` : ''), roca: (n, bajo) => `Roca a ${n} m ${bajo ? 'bajo' : 'sobre'} el mar de hoy`, sin: b => `Sin el hielo. ${b}`,
       /* buscador y fuentes */
       pais: 'país', hab: n => `${n} hab.`, buscando: 'Buscando en todas las localidades…', nada: 'Sin resultados',
@@ -31,7 +31,7 @@ const IDIOMA = (() => {
     },
     en: {
       loc: 'en-US', titulo: 'Sea level', regla: 'Sea level relative to today, in meters', mapa: 'World map', buscar: 'Search city or country', acercar: 'Zoom in', alejar: 'Zoom out', mundo: 'See the whole world', bajar: 'Lower the level', subir: 'Raise the level', metros: 'Meters relative to today', cerrar: 'Close',
-      cargando: 'Loading the planet’s terrain', falla: 'The terrain could not be loaded. Reload the page to try again.', paises: 'Countries with the most people in flooded areas', hielos: 'Show the ice of the last ice age', resaltar: 'Highlight what changes compared with today',
+      cargando: 'Loading the planet’s terrain', falla: 'The terrain could not be loaded. Reload the page to try again.', paises: 'Countries with the most people in flooded areas', hielos: 'Show the ice of the last ice age', derretir: 'Melt today’s ice: Greenland from +7\u00a0m and Antarctica from +66\u00a0m', resaltar: 'Highlight what changes compared with today',
       hoy: 'Today', valor: n => `${n} meters relative to today`, esc: { '-120': 'Last ice age, about 21,000 years ago', 0: 'Today', 1: 'High-emissions scenario for 2100', 7: 'Greenland without ice', 66: 'All the ice on Earth melted' },
       pc: n => `${n}%`, mkm: 'million km²', mper: 'million people', mil: 'billion people', per: 'people', mill: n => `${n}M`,
       asi: 'This is today. Move the ruler to raise or lower the water, or tap the map to see the height of a place.',
@@ -41,7 +41,7 @@ const IDIOMA = (() => {
       emerge: (u, p) => `${u} of seabed emerge, ${p} of the ocean`, bajoHielo: a => `; ${a} were under the ice`, masTierra: 'land area compared with today',
       ciudades: 'Large cities reached', ninguna: 'No large city reached', otras: n => `and ${n} more cities on the map`, nota: 'Where it shows the most',
       este: 'E', oeste: 'W', fondo: n => `Seabed, ${n} m deep`, agua: n => `At this level: ${n} m under water`, sale: n => `At this level: ${n} m out of the water`, lago: 'Lake', sobre: n => `${n} m above today’s sea level`, seco: n => `${n} m below today’s sea level, dry`, unido: 'At this level: joined to the ocean', llega: n => `The sea gets here above +${n}\u00a0m`,
-      hielo: n => `Ice, ${n} m above today’s sea level`, quita: n => `Removed from the map from +${n}\u00a0m`, enMontana: max => max ? 'Under a mountain glacier' : 'At this level, still under a mountain glacier',
+      hielo: n => `Ice, ${n} m above today’s sea level`, quita: n => `Removed from the map from +${n}\u00a0m`, queda: 'Kept: the option to melt the ice is turned off', enMontana: max => max ? 'Under a mountain glacier' : 'At this level, still under a mountain glacier',
       enManto: (max, e) => (max ? 'Under the ice' : 'At this level, still under the ice') + (e ? `: about ${e} m thick${max ? '' : ' at its peak'}` : ''), roca: (n, bajo) => `Rock, ${n} m ${bajo ? 'below' : 'above'} today’s sea level`, sin: b => `Without the ice. ${b}`,
       pais: 'country', hab: n => `pop. ${n}`, buscando: 'Searching every town…', nada: 'No results',
       calles: (a, b) => `Streets and rivers: © ${a}, via ${b}`, rios: 'Rivers: Natural Earth', fino: a => `30 m terrain: ${a}`, noaa: 'Terrain: NOAA', sinRed: 'No connection to OpenStreetMap', mas: 'loading more detail…',
